@@ -23,8 +23,7 @@ window.FIREBASE_CONFIG = {
     storageBucket: "our-tracker-7afb6.firebasestorage.app",
     messagingSenderId: "688441618752",
     appId: "1:688441618752:web:aeb2b01a2ff40b821b0aa5"
-  };
-/* ======================================================================== */
+  };/* ======================================================================== */
 window.TRACKER_DEMO = /^PASTE/.test(String(window.FIREBASE_CONFIG.apiKey)) || /[?&]demo\b/.test(location.search);
 </script>
 <style>
@@ -230,6 +229,53 @@ nav.tabs button.on{color:var(--navy)}
 .sheettop .grab{margin:4px auto}
 .sheetx{position:absolute;right:12px;top:8px;width:36px;height:36px;border-radius:50%;background:#F1EDE6;font-size:16px;font-weight:800;color:var(--muted);display:grid;place-items:center}
 .sheetx:active{transform:scale(.92)}
+.hhead{padding:4px 4px 10px}
+.hdate{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
+.hgreet{font-size:26px;font-weight:800;letter-spacing:-.6px;margin-top:2px}
+.qrow{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:none}
+.qrow::-webkit-scrollbar{display:none}
+.qrow button{flex:none;padding:9px 14px;border-radius:99px;background:var(--card);box-shadow:var(--shadow);font-weight:650;font-size:13px}
+.qrow button:active{transform:scale(.96)}
+.weekcard{padding:12px}
+.week7{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.wd{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;border-radius:14px;transition:background .15s}
+.wd .dw{font-size:11px;color:var(--muted);font-weight:700}
+.wd b{font-size:16px}
+.wd .dots{display:flex;gap:3px;height:6px}
+.wd .dots i{width:6px;height:6px;border-radius:50%}
+.wd .dots i.p1{background:var(--p1)}.wd .dots i.p2{background:var(--p2)}
+.wd.today b{color:#D97706}
+.wd.on{background:var(--navy);color:#fff}.wd.on .dw{color:rgba(255,255,255,.7)}.wd.on.today b{color:#FCD34D}
+.dphead{font-size:12px;font-weight:700;color:var(--muted);margin:12px 2px 6px}
+.daypanel{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dp{border-radius:12px;padding:10px;min-height:62px;min-width:0}
+.dp.p1{background:var(--p1bg)}.dp.p2{background:var(--p2bg)}
+.dpn{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px}
+.dp.p1 .dpn{color:var(--p1)}.dp.p2 .dpn{color:var(--p2)}
+.pl{font-size:13px;padding:3px 0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl.free{color:var(--muted);cursor:default}
+.linkbtn{display:block;width:100%;text-align:center;font-size:13px;font-weight:700;color:var(--navy2);padding:10px 0 2px}
+.tap{cursor:pointer;transition:transform .12s}.tap:active{transform:scale(.98)}
+.ringwrap{position:relative;width:76px;height:76px;margin-bottom:8px}
+.ring{width:76px;height:76px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}.ring .trk{stroke:#EEE9E1}.ring .val{stroke:var(--ok);stroke-linecap:round;transition:stroke-dasharray .6s}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ringtxt b{font-size:17px;line-height:1}.ringtxt span{font-size:10px;color:var(--muted);font-weight:700}
+.klbl{font-size:12px;color:var(--muted);font-weight:700}
+.kval{font-size:17px;font-weight:800;letter-spacing:-.3px;margin-top:2px}.kval small{font-size:12px;color:var(--muted);font-weight:600}
+.kval.big{font-size:22px}
+.trend{font-size:11px;font-weight:700;margin-top:2px}.trend.up{color:var(--bad)}.trend.down{color:var(--ok)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:58px;margin-top:10px}
+.bcol{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;padding:0}
+.bcol i{display:block;width:100%;max-width:16px;background:#D7DEE8;border-radius:5px 5px 2px 2px;transition:height .4s}
+.bcol.today i{background:#A9B8CC}
+.bcol.on i{background:var(--navy2)}
+.bcol span{font-size:9px;color:var(--muted);font-weight:700;line-height:1}
+.bartxt{font-size:12px;color:var(--muted);margin-top:6px}
+.btn.sm{padding:7px 12px;font-size:12px;flex:none}
+.cnt{background:var(--bad);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px;letter-spacing:0}
+.allclear{display:flex;gap:12px;align-items:center;padding:16px}
+.allclear>span{font-size:26px}
 body.out nav.tabs,body.out .fab,body.out #sync,body.out #mebtn{display:none}
 .login{min-height:72vh;display:grid;place-items:center;text-align:center}
 .login .card{padding:30px 22px;max-width:380px;width:100%}
@@ -284,7 +330,7 @@ const ic=(k,d='🧾')=>ICON[k]||d;
 /* ===================================================================== state */
 let D=null, ME=store.get('me')||'', sheetOpen=false, busy=0, lastSync=0, syncErr=false;
 const now0=new Date();
-const S={tab:(store.get('tab')==='groceries'?'lists':store.get('tab'))||'home',moneySeg:'bills',billM:now0.getMonth(),
+const S={tab:(['groceries','lists'].includes(store.get('tab'))?'todo':store.get('tab'))||'home',homeDay:'',barDay:'',attAll:false,moneySeg:'bills',billM:now0.getMonth(),
   sp:{y:now0.getFullYear(),m:now0.getMonth()},spCat:'',cal:{y:now0.getFullYear(),m:now0.getMonth()},
   selDay:'',who:'all',grocSeg:'buy',grocQ:'',listSeg:store.get('listSeg')||'groc',todoF:'open',weekOff:0,taxY:now0.getFullYear()};
 const names=()=>D?D.settings.names:['Me','Partner'];
@@ -295,6 +341,51 @@ const whoCls=w=>w===names()[0]?'p1':w===names()[1]?'p2':(w==='Both'||w==='Joint'
 const isDemo=!!window.TRACKER_DEMO;
 const COLS={Commitments:'commitments',Groceries:'groceries',Spending:'spending',Planner:'planner',Vehicles:'vehicles',Home:'home',Todo:'todo',Meals:'meals'};
 const NUMK=new Set(['amount','dueDay','stock','min','price','est','actual','extra','amt']);
+/* LHDN personal tax reliefs – from the chart provided by the user. Edit in the app: ⚙️ ▸ Tax relief categories & limits */
+const TAX_VERSION='lhdn-2';
+const TAX_LIST=[
+  ['Individual · Self & dependants',9000],
+  ['Individual · Spouse / alimony payments',4000],
+  ['Individual · Education fees (self)',7000],
+  ['Individual · Disabled individual (OKU)',7000],
+  ['Individual · Disabled spouse (OKU)',6000],
+  ['Individual · First home loan interest (house up to RM500k)',7000],
+  ['Insurance · PERKESO (SOCSO / EIS) contributions',350],
+  ['Insurance · Life insurance & EPF (KWSP)',7000],
+  ['Insurance · PRS & deferred annuity',3000],
+  ['Insurance · SSPN (net savings)',8000],
+  ['Insurance · Education & medical insurance (self/spouse/child)',4000],
+  ['Medical · Medical expenses (self/spouse/child)',10000],
+  ['Medical · Parents – medical treatment & special care',8000],
+  ['Medical · Basic support equipment for disabled family member',6000],
+  ['Lifestyle · Domestic tourism (local attractions, cultural & arts programmes)',1000],
+  ['Lifestyle · EV charging & environment (food-waste composter, home CCTV)',2500],
+  ['Lifestyle · Books, gadgets, internet bills & upskilling courses',2500],
+  ['Lifestyle · Sports activities',1000],
+  ['Child · Under 18, unmarried',2000],
+  ['Child · 18+ studying full-time (diploma & above)',8000],
+  ['Child · 18+ studying full-time',2000],
+  ['Child · Disabled child, unmarried',8000],
+  ['Child · Childcare / kindergarten / after-school centre fees',3000],
+  ['Child · Breastfeeding equipment (women taxpayers)',1000],
+  ['Child · Extra for disabled child (unmarried / studying at IPT)',8000]
+];
+const TAX_OLD={
+  'Lifestyle (books, gadgets, internet, courses)':'Lifestyle · Books, gadgets, internet bills & upskilling courses',
+  'Lifestyle – sports & gym':'Lifestyle · Sports activities',
+  'Medical (self/spouse/child, incl. dental, check-up)':'Medical · Medical expenses (self/spouse/child)',
+  'Medical – parents':'Medical · Parents – medical treatment & special care',
+  'Education fees (self)':'Individual · Education fees (self)',
+  'Childcare / kindergarten fees':'Child · Childcare / kindergarten / after-school centre fees',
+  'Breastfeeding equipment':'Child · Breastfeeding equipment (women taxpayers)',
+  'Life insurance & EPF':'Insurance · Life insurance & EPF (KWSP)',
+  'Education & medical insurance':'Insurance · Education & medical insurance (self/spouse/child)',
+  'PRS / deferred annuity':'Insurance · PRS & deferred annuity',
+  'SSPN net savings':'Insurance · SSPN (net savings)',
+  'SOCSO / EIS':'Insurance · PERKESO (SOCSO / EIS) contributions',
+  'EV charging / composting':'Lifestyle · EV charging & environment (food-waste composter, home CCTV)',
+  'Disability equipment':'Medical · Basic support equipment for disabled family member'
+};
 const DEFAULT_SETTINGS=()=>({
   people:[{name:'Fikri',email:''},{name:'Wife',email:''}],
   lists:{commitCat:['Utilities','Car Loan','Motorcycle Loan','House','Insurance','Internet / Phone','Subscription','Groceries (monthly)','Savings','Other'],
@@ -303,8 +394,8 @@ const DEFAULT_SETTINGS=()=>({
     payment:['Cash','Debit Card','Credit Card','eWallet','Online Transfer'],plannerType:['Work','Off Day','Vacation','Plan','Appointment','Family'],
     vehicles:['Car','Motorcycle'],vehicleItem:['Service','Insurance','Road Tax','Repair','Tyres','Battery','Other'],
     homeItem:['Water Filter (Anways)','Aircond Service','Gas Cylinder','Other'],priority:['High','Normal','Low'],meal:['Breakfast','Lunch','Dinner'],
-    taxRelief:['Lifestyle (books, gadgets, internet, courses)','Lifestyle – sports & gym','Medical (self/spouse/child, incl. dental, check-up)','Medical – parents','Education fees (self)','Childcare / kindergarten fees','Breastfeeding equipment','Life insurance & EPF','Education & medical insurance','PRS / deferred annuity','SSPN net savings','SOCSO / EIS','EV charging / composting','Disability equipment']},
-  taxLimits:{'Lifestyle (books, gadgets, internet, courses)':2500,'Lifestyle – sports & gym':1000,'Medical (self/spouse/child, incl. dental, check-up)':10000,'Medical – parents':8000,'Education fees (self)':7000,'Childcare / kindergarten fees':3000,'Breastfeeding equipment':1000,'Life insurance & EPF':7000,'Education & medical insurance':4000,'PRS / deferred annuity':3000,'SSPN net savings':8000,'SOCSO / EIS':350,'EV charging / composting':2500,'Disability equipment':6000},
+    taxRelief:TAX_LIST.map(t=>t[0])},
+  taxLimits:Object.fromEntries(TAX_LIST),taxVersion:TAX_VERSION,
   bridgeUrl:'',bridgeKey:''});
 let RAW={settings:null}, unsubs=[], loaded=new Set(), USER=null, fromCache=false, _rt=0;
 
@@ -320,9 +411,23 @@ function assemble(){
 }
 function changed(){
   if(loaded.size<Object.keys(COLS).length+1) return;
-  assemble(); lastSync=Date.now(); syncErr=false;
+  assemble(); lastSync=Date.now(); syncErr=false; migrateTax();
   clearTimeout(_rt);
   _rt=setTimeout(()=>{const a=document.activeElement;if(a&&a.closest&&a.closest('#main')&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))renderChrome();else render()},40);
+}
+let taxMigrating=false;
+async function migrateTax(){
+  if(isDemo||taxMigrating||!RAW.settings||RAW.settings.taxVersion===TAX_VERSION) return;
+  taxMigrating=true;
+  try{
+    const b=FB.F.writeBatch(FB.db);
+    for(const k of ['Spending','Commitments']) (RAW[k]||[]).forEach(r=>{if(r.tax&&TAX_OLD[r.tax])b.update(dref(k,r._row),{tax:TAX_OLD[r.tax]})});
+    const cur=(RAW.settings.lists&&RAW.settings.lists.taxRelief)||[];
+    const custom=cur.filter(x=>!TAX_OLD[x]&&!TAX_LIST.some(t=>t[0]===x));   // keep categories you added yourself
+    const lim=Object.fromEntries(TAX_LIST); custom.forEach(c=>lim[c]=((RAW.settings.taxLimits||{})[c])||0);
+    b.update(FB.settingsRef(),{'lists.taxRelief':[...TAX_LIST.map(t=>t[0]),...custom],taxLimits:lim,taxVersion:TAX_VERSION});
+    await b.commit(); toast('🧾 Tax relief list updated to the LHDN categories');
+  }catch(e){console.warn('tax update',e)}finally{taxMigrating=false}
 }
 function fbErr(e){
   if(e&&e.code==='permission-denied') return showDenied(USER&&USER.email);
@@ -498,6 +603,7 @@ async function exportExcel(){
   const wb=XLSX.utils.book_new(), y=String(tYear());
   const strip=r=>{const o={};for(const [k,v] of Object.entries(r)){if(k[0]==='_'||['createdAt','updatedAt','paid','months','pay'].includes(k))continue;o[k]=v}return o};
   for(const k of Object.keys(COLS)){
+    if((k==='Groceries'||k==='Meals')&&!(D[k]||[]).length) continue;
     let rows=(D[k]||[]).map(r=>{const o=strip(r);if(k==='Commitments'){MONTHS.forEach((m,i)=>o[m+' '+y]=billPaid(r,+y,i)?billAmt(r,+y,i):(billDue(r,+y,i)?'unpaid':''))}return o});
     if(!rows.length) rows=[{note:'No entries'}];
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),k);
@@ -510,7 +616,7 @@ const TABS=[
  ['home','Home','<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
  ['calendar','Calendar','<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
  ['money','Money','<rect x="2.5" y="6" width="19" height="14" rx="3"/><path d="M2.5 10.5h19M16 15h2"/>'],
- ['lists','Lists','<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/>'],
+ ['todo','To-do','<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/>'],
  ['due','Due dates','<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3 17.7 6.3 21l6.3-6.3a4 4 0 0 0 5.1-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>']];
 function renderChrome(){
   $('#tabs').innerHTML=TABS.map(([k,l,p])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-tab="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>${l}</button>`).join('');
@@ -532,7 +638,7 @@ function render(){
   renderChrome();
   if(!D) return;
   if(!ME){openWho();}
-  const v={home:vHome,calendar:vCalendar,money:vMoney,lists:vLists,due:vDue}[S.tab]||vHome;
+  const v={home:vHome,calendar:vCalendar,money:vMoney,todo:vTodoTab,lists:vTodoTab,due:vDue}[S.tab]||vHome;
   $('#main').innerHTML=v();
 }
 
@@ -549,59 +655,68 @@ const tYear=()=>parse(D.today).getFullYear(), tMonth=()=>parse(D.today).getMonth
 
 /* ===================================================================== views */
 function vHome(){
-  const t=D.today, tm=addDays(t,1), hr=new Date().getHours();
+  const t=D.today, hr=new Date().getHours(), n=names();
   const greet=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
   const m=tMonth(), y=tYear();
   const bills=billsDue(y,m), bTotal=bills.reduce((a,b)=>a+billAmt(b,y,m),0);
   const bPaid=bills.filter(b=>billPaid(b,y,m)).reduce((a,b)=>a+billAmt(b,y,m),0);
-  const unpaid=bills.filter(b=>!billPaid(b,y,m));
-  const sp=spendIn(y,m), spT=sp.reduce((a,s)=>a+num(s.amount),0);
-  const byCat={}; sp.forEach(s=>byCat[s.category||'Other']=(byCat[s.category||'Other']||0)+num(s.amount));
-  const topCat=Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
-  const tb=toBuy(), due=pendingDue(), soon=due.filter(r=>diff(r.due,t)<=30);
-  const person=(nm,cls)=>{const p=plansOn(t,nm),q=plansOn(tm,nm);
-    return`<div class="person ${cls}"><div class="nm">${h(nm)}</div>${p.length?p.map(e=>`<div class="ent" data-act="edit" data-type="Planner" data-row="${e._row}"><span class="ic">${ic(e.type,'📌')}</span><span>${h(e.title)}</span></div>`).join(''):'<div class="free">Nothing planned ✨</div>'}
-    ${q.length?`<div class="tmr">Tomorrow: ${q.map(e=>ic(e.type,'📌')+' '+h(e.title)).join(', ')}</div>`:''}</div>`};
+  const pct=bTotal?Math.round(bPaid/bTotal*100):(bills.length?0:100);
+  const spT=spendIn(y,m).reduce((a,s)=>a+num(s.amount),0);
+  const pm=m?m-1:11, py=m?y:y-1, spPrev=spendIn(py,pm).reduce((a,s)=>a+num(s.amount),0);
+  // week strip
+  const ws=(()=>{const d=parse(t);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)})();
+  const sel=S.homeDay||t, days=[...Array(7)].map((_,i)=>addDays(ws,i));
+  const strip=days.map(d=>{const a=plansOn(d,n[0]).length,b=plansOn(d,n[1]).length,dw=DOW[(parse(d).getDay()+6)%7];
+    return `<button class="wd ${d===sel?'on':''} ${d===t?'today':''}" data-act="hday" data-d="${d}" aria-label="${nice(d)}"><span class="dw">${dw[0]}</span><b>${parse(d).getDate()}</b><span class="dots">${a?'<i class="p1"></i>':''}${b?'<i class="p2"></i>':''}</span></button>`}).join('');
+  const dayList=nm=>{const p=plansOn(sel,nm);return p.length?p.map(e=>`<div class="pl" data-act="edit" data-type="Planner" data-row="${e._row}">${ic(e.type,'📌')} ${h(e.title)}</div>`).join(''):'<div class="pl free">Free</div>'};
+  // needs attention
+  const items=[], dom=parse(t).getDate();
+  bills.filter(b=>!billPaid(b,y,m)).forEach(b=>{const dd=num(b.dueDay)?num(b.dueDay)-dom:99;
+    items.push({k:dd,ic:ic(b.category,'💳'),t:b.item,s:dd===99?'Bill · due this month':dd<0?`Bill · ${-dd}d late`:dd===0?'Bill · due today':`Bill · due in ${dd}d`,tone:dd<0?'bad':dd<=5?'warn':'',amt:rm(billAmt(b,y,m)),act:`data-act="bill" data-row="${b._row}" data-m="${m}" data-y="${y}"`,btn:'Pay',cls:''})});
+  openTodos().filter(x=>x.due&&diff(x.due,t)<=3).forEach(x=>{const dd=diff(x.due,t);
+    items.push({k:dd,ic:x.priority==='High'?'❗':'✅',t:x.task,s:`To-do${x.who?' · '+x.who:''} · ${dd<0?-dd+'d late':dd===0?'today':'in '+dd+'d'}`,tone:dd<0?'bad':'warn',amt:'',act:`data-act="todo" data-row="${x._row}"`,btn:'Done',cls:'ok'})});
+  pendingDue().filter(r=>diff(r.due,t)<=30).forEach(r=>{const dd=diff(r.due,t);
+    items.push({k:dd,ic:ic(r.item,ic(r.asset,'🔧')),t:`${r.asset} · ${r.item}`,s:dd<0?`${-dd}d overdue`:dd===0?'Due today':`Due in ${dd}d`,tone:dd<0?'bad':dd<=7?'warn':'',amt:r.est?'≈ '+rm(r.est):'',act:`data-act="done" data-type="${r._type}" data-row="${r._row}"`,btn:'Done',cls:'ok'})});
+  items.sort((a,b)=>a.k-b.k);
+  const shown=S.attAll?items:items.slice(0,5);
+  // last 7 days spending
+  const last7=[...Array(7)].map((_,i)=>{const d=addDays(t,i-6);return{d,v:D.Spending.filter(s=>s.date===d).reduce((a,s)=>a+num(s.amount),0)}});
+  const mx=Math.max(1,...last7.map(x=>x.v)), bsel=S.barDay?last7.find(x=>x.d===S.barDay):null, w7=last7.reduce((a,x)=>a+x.v,0);
+  const C=2*Math.PI*34;
   return `
-  <div class="hello"><div class="big">${greet}${ME?', '+h(ME):''} 👋</div>
-    <div class="sub">${parse(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</div>
-    <div class="mini">${unpaid.length?`<span>💳 ${unpaid.length} bill${unpaid.length>1?'s':''} unpaid</span>`:'<span>💳 All bills paid</span>'}
-    ${tb.length?`<span>🛒 ${tb.length} to buy</span>`:''}${soon.length?`<span>⏰ ${soon.length} due soon</span>`:''}</div></div>
+  <div class="hhead"><div class="hdate">${parse(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div>
+    <div class="hgreet">${greet}${ME?', '+h(ME):''}</div></div>
+  <div class="qrow"><button data-act="add" data-type="Spending">🍔 Spending</button><button data-act="add" data-type="Todo">✅ To-do</button><button data-act="add" data-type="Planner">📌 Plan</button><button data-act="chooser">＋ More</button></div>
 
-  <h2>Today <button data-act="go" data-tab="calendar">Calendar ›</button></h2>
-  <div class="grid2">${person(names()[0],'p1')}${person(names()[1],'p2')}</div>
-  ${(()=>{const ms=D.Meals.filter(x=>x.date===t);return ms.length?`<div class="card" style="margin-top:10px;cursor:pointer" data-act="go" data-tab="lists" data-seg="meals"><div class="lbl" style="font-size:12px;color:var(--muted);font-weight:700">🍽️ TODAY'S MENU</div>
-    <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${mealOrder(ms).map(x=>`<span class="chip">${h(x.meal)}: ${h(x.dish)}</span>`).join('')}</div></div>`:''})()}
-  ${(()=>{const td=openTodos().filter(x=>!ME||x.who===ME||x.who==='Both'||!x.who).slice(0,4);return td.length?`<h2>My to-do <button data-act="go" data-tab="lists" data-seg="todo">All ›</button></h2><div class="list">${td.map(todoRow).join('')}</div>`:''})()}
-
-  <h2>${MONTHS_L[m]} at a glance</h2>
-  <div class="grid2">
-    <div class="card stat" data-act="go" data-tab="money" data-seg="bills"><div class="lbl">💳 Bills paid</div>
-      <div class="val">${rm(bPaid)}</div><div class="note">of ${rm(bTotal)} · <span class="${unpaid.length?'red':'green'}">${unpaid.length} left</span></div>
-      <div class="bar"><i style="width:${bTotal?Math.round(bPaid/bTotal*100):0}%"></i></div></div>
-    <div class="card stat" data-act="go" data-tab="money" data-seg="spend"><div class="lbl">🍔 Spent outside</div>
-      <div class="val">${rm(spT)}</div><div class="note">${topCat?`Most on ${ic(topCat[0])} ${h(topCat[0])}`:'No spending yet'}</div></div>
-    <div class="card stat" data-act="go" data-tab="lists" data-seg="groc"><div class="lbl">🛒 Groceries</div>
-      <div class="val ${tb.length?'red':''}">${tb.length} <span style="font-size:14px;font-weight:600">to buy</span></div><div class="note">≈ ${rm(tb.reduce((a,g)=>a+num(g.price),0))}</div></div>
-    <div class="card stat" data-act="go" data-tab="due"><div class="lbl">🚗 Due ≤ 30 days</div>
-      <div class="val ${soon.length?'amber':''}">${soon.length}</div><div class="note">≈ ${rm(soon.reduce((a,r)=>a+num(r.est),0))}</div></div>
+  <div class="card weekcard">
+    <div class="week7">${strip}</div>
+    <div class="dphead">${sel===t?'Today':nice(sel)}</div>
+    <div class="daypanel"><div class="dp p1"><div class="dpn">${h(n[0])}</div>${dayList(n[0])}</div><div class="dp p2"><div class="dpn">${h(n[1])}</div>${dayList(n[1])}</div></div>
+    <button class="linkbtn" data-act="addplan" data-d="${sel}">+ Add plan</button>
   </div>
 
-  <h2>Quick add</h2>
-  <div class="quick">
-    <button data-act="add" data-type="Spending"><span>🍔</span>Spending</button>
-    <button data-act="add" data-type="Todo"><span>✅</span>To-do</button>
-    <button data-act="add" data-type="Planner"><span>📌</span>Plan</button>
-    <button data-act="chooser"><span>➕</span>More</button>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card tap" data-act="go" data-tab="money" data-seg="bills">
+      <div class="ringwrap"><svg viewBox="0 0 80 80" class="ring"><circle cx="40" cy="40" r="34" class="trk"/><circle cx="40" cy="40" r="34" class="val" style="stroke-dasharray:${(C*pct/100).toFixed(1)} ${C.toFixed(1)}"/></svg>
+        <div class="ringtxt"><b>${pct}%</b><span>paid</span></div></div>
+      <div class="klbl">Bills · ${MONTHS[m]}</div><div class="kval">${rm(bPaid)}<small> / ${rm(bTotal)}</small></div>
+    </div>
+    <div class="card tap" data-act="go" data-tab="money" data-seg="spend">
+      <div class="klbl">Spent · ${MONTHS[m]}</div><div class="kval big">${rm(spT)}</div>
+      <div class="trend ${spT>spPrev?'up':'down'}">${spPrev?`${spT>spPrev?'▲':'▼'} ${Math.abs(Math.round((spT-spPrev)/spPrev*100))}% vs ${MONTHS[pm]}`:'&nbsp;'}</div>
+      <div class="bars">${last7.map(x=>`<button class="bcol ${bsel&&bsel.d===x.d?'on':''} ${x.d===t?'today':''}" data-act="bar" data-d="${x.d}" aria-label="${nice(x.d)} ${rm(x.v)}"><i style="height:${Math.max(6,Math.round(x.v/mx*100))}%"></i><span>${DOW[(parse(x.d).getDay()+6)%7][0]}</span></button>`).join('')}</div>
+      <div class="bartxt">${bsel?`${nice(bsel.d)} · <b>${rm(bsel.v)}</b>`:`Last 7 days · <b>${rm(w7)}</b>`}</div>
+    </div>
   </div>
 
-  ${due.length?`<h2>Coming up <button data-act="go" data-tab="due">See all ›</button></h2>
-  <div class="list">${due.slice(0,4).map(dueRow).join('')}</div>`:''}
-  ${unpaid.length?`<h2>Unpaid this month <button data-act="go" data-tab="money" data-seg="bills">Bills ›</button></h2>
-  <div class="list">${unpaid.sort((a,b)=>num(a.dueDay)-num(b.dueDay)).slice(0,5).map(b=>billRow(b,m)).join('')}</div>`:''}
+  <h2>Needs attention ${items.length?`<span class="cnt">${items.length}</span>`:''}</h2>
+  ${items.length?`<div class="list">${shown.map(i=>`<div class="row"><div class="emo">${i.ic}</div>
+      <div class="main"><div class="t">${h(i.t)}</div><div class="m"><span class="${i.tone==='bad'?'red':i.tone==='warn'?'amber':''}">${h(i.s)}</span>${i.amt?' · '+i.amt:''}</div></div>
+      <button class="btn sm ${i.cls}" ${i.act}>${i.btn}</button></div>`).join('')}</div>
+    ${items.length>5?`<button class="linkbtn" data-act="attall">${S.attAll?'Show less':'Show all '+items.length}</button>`:''}`
+  :`<div class="card allclear"><span>✨</span><div><b>All clear</b><div class="hint" style="margin:2px 0 0">No bills, tasks or renewals need you right now.</div></div></div>`}
   `;
 }
-
 function vCalendar(){
   const {y,m}=S.cal, first=new Date(y,m,1), start=new Date(y,m,1-((first.getDay()+6)%7));
   const sel=S.selDay||D.today, who=S.who, n=names();
@@ -770,6 +885,7 @@ function vLists(){
   const seg=`<div class="seg"><button class="${S.listSeg==='groc'?'on':''}" data-act="lseg" data-s="groc">🛒 Groceries${tb?` (${tb})`:''}</button><button class="${S.listSeg==='todo'?'on':''}" data-act="lseg" data-s="todo">✅ To-do${td?` (${td})`:''}</button><button class="${S.listSeg==='meals'?'on':''}" data-act="lseg" data-s="meals">🍽️ Meals</button></div>`;
   return seg+(S.listSeg==='todo'?vTodo():S.listSeg==='meals'?vMeals():vGroceries());
 }
+function vTodoTab(){return `<div class="monthnav" style="margin-bottom:4px"><b>Shared to-do</b><button class="btn sm" data-act="add" data-type="Todo">+ Add task</button></div>`+vTodo()}
 function vTodo(){
   const n=names(), f=S.todoF;
   let items=f==='done'?D.Todo.filter(x=>x.done).sort((a,b)=>String(b.doneOn||'').localeCompare(String(a.doneOn||''))):openTodos();
@@ -821,7 +937,7 @@ function vTax(){
   <div class="card" style="font-size:13px;color:var(--muted)">Mark spending or a monthly bill (e.g. insurance) as <b>tax relief</b> when adding it, and attach the receipt. Totals are grouped by LHDN category for whoever claims it.
    <div class="actions" style="margin-top:10px"><button class="btn ghost" data-act="taxcopy">📋 Copy summary</button><button class="btn ghost" data-act="editlist" data-k="taxRelief">✏️ Categories & limits</button></div></div>
   ${person(n[0],'p1')}${person(n[1],'p2')}
-  <p class="hint" style="text-align:center;margin-top:16px">Limits are a guide based on YA2025. Check LHDN's official list before filing. This isn't tax advice.</p>`;
+  <p class="hint" style="text-align:center;margin-top:16px">Categories and limits follow the LHDN relief chart you shared. Some reliefs (e.g. self, child) are fixed amounts and need no receipts. Always confirm with LHDN before filing – this is a helper, not tax advice.</p>`;
 }
 
 function dueRow(r){
@@ -927,7 +1043,12 @@ function openForm(type,row,preset){
     if(f.t==='chips'){const opts=optsFor(f);const all=v&&!opts.includes(v)?[...opts,v]:opts;
       return wrap(`<div class="chips">${all.map(o=>`<button type="button" class="${o===v?'on ':''}${whoCls(o)}" data-act="chip" data-k="${f.k}" data-v="${h(o)}">${ICON[o]&&!['paidBy','who','names'].includes(f.list)?ICON[o]+' ':''}${h(o)}</button>`).join('')}</div>`)}
     if(f.t==='select'){const opts=optsFor(f);const all=v&&!opts.includes(v)?[...opts,v]:opts;
-      return wrap(`<select id="fk_${f.k}" onchange="formShow()"><option value="">— None —</option>${all.map(o=>`<option ${o===v?'selected':''}>${h(o)}</option>`).join('')}</select>`)}
+      const lim=(D.settings.taxLimits||{}), opt=(o,lab)=>`<option value="${h(o)}" ${o===v?'selected':''}>${h(lab)}${f.list==='taxRelief'&&lim[o]?` (max ${rm(lim[o])})`:''}</option>`;
+      let inner;
+      if(all.some(o=>o.includes(' · '))){const g={};all.forEach(o=>{const i=o.indexOf(' · ');const gr=i>0?o.slice(0,i):'Other';(g[gr]=g[gr]||[]).push([o,i>0?o.slice(i+3):o])});
+        inner=Object.entries(g).map(([gr,l])=>`<optgroup label="${h(gr)}">${l.map(([o,lab])=>opt(o,lab)).join('')}</optgroup>`).join('')}
+      else inner=all.map(o=>opt(o,o)).join('');
+      return wrap(`<select id="fk_${f.k}" onchange="formShow()"><option value="">— None —</option>${inner}</select>`)}
     if(f.t==='file') return wrap(`<div id="att_${f.k}">${attachHtml(f.k)}</div><input type="file" id="file_${f.k}" accept="image/*,application/pdf" style="display:none" onchange="pickFile('${f.k}',this)">`);
     if(f.t==='money')return wrap(`<div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="fk_${f.k}" value="${h(v)}" placeholder="0.00"></div>`);
     return wrap(`<input type="${f.t}" ${f.t==='number'?'inputmode="numeric"':''} id="fk_${f.k}" value="${h(v)}" placeholder="${h(f.ph||'')}">`);
@@ -996,8 +1117,8 @@ function delForm(){
    <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn" style="background:var(--bad)" data-act="delyes" data-type="${type}" data-row="${row}">Delete</button></div>`);
 }
 function openChooser(only){
-  const opts=[['Spending','🍔','Spending','Food, drinks, petrol…'],['Todo','✅','To-do','Shared task'],['Planner','📌','Plan','Work, off day, vacation'],['Meals','🍽️','Meal','Plan a dish'],
-    ['Commitments','💳','Recurring bill','Loans, insurance, utilities'],['Groceries','🛒','Grocery item','Stock to track'],['Vehicles','🚗','Vehicle','Service, insurance, road tax'],['Home','🏠','Home item','Water filter etc.']].filter(o=>!only||only.includes(o[0]));
+  const opts=[['Spending','🍔','Spending','Food, drinks, petrol…'],['Todo','✅','To-do','Shared task'],['Planner','📌','Plan','Work, off day, vacation'],
+    ['Commitments','💳','Recurring bill','Loans, insurance, utilities'],['Vehicles','🚗','Vehicle','Service, insurance, road tax'],['Home','🏠','Home item','Water filter etc.']].filter(o=>!only||only.includes(o[0]));
   openSheet(`<h3>What do you want to add?</h3><div class="choose">${opts.map(o=>`<button data-act="add" data-type="${o[0]}"><span>${o[1]}</span>${o[2]}<small>${o[3]}</small></button>`).join('')}</div>`);
 }
 function openDone(type,row){
@@ -1069,8 +1190,8 @@ async function pushIngredients(){
   toast(`🛒 ${picks.length} ingredient${picks.length>1?'s':''} on the To-buy list`);
 }
 /* ---------- settings: lists ---------- */
-const LIST_LABELS={spendCat:'Spending categories',commitCat:'Bill categories',groceryCat:'Grocery categories',payment:'Payment methods',
-  plannerType:'Planner types',vehicles:'Vehicles',vehicleItem:'Vehicle items',homeItem:'Home items',priority:'To-do priorities',meal:'Meals',taxRelief:'Tax relief categories & limits'};
+const LIST_LABELS={spendCat:'Spending categories',commitCat:'Bill categories',payment:'Payment methods',
+  plannerType:'Planner types',vehicles:'Vehicles',vehicleItem:'Vehicle items',homeItem:'Home items',priority:'To-do priorities',taxRelief:'Tax relief categories & limits'};
 function openListEditor(k){
   const tax=k==='taxRelief', lim=D.settings.taxLimits||{};
   const text=tax?L('taxRelief').map(n=>`${n} | ${lim[n]||0}`).join('\n'):L(k).join('\n');
@@ -1152,7 +1273,7 @@ function openSettings(){
     <div class="row" data-act="importsheet" style="cursor:pointer"><div class="emo">⬇️</div><div class="main"><div class="t">Import from Google Sheet</div><div class="m">One-time copy of your old tracker data</div></div><span>›</span></div>
     <div class="row" data-act="export" style="cursor:pointer"><div class="emo">📤</div><div class="main"><div class="t">Export to Excel</div><div class="m">Download everything as a spreadsheet</div></div><span>›</span></div>
     <div class="row" data-act="names" style="cursor:pointer"><div class="emo">👫</div><div class="main"><div class="t">Names</div><div class="m">${h(n.join(' & '))}</div></div><span>›</span></div>
-    ${Object.keys(LIST_LABELS).map(k=>`<div class="row" data-act="editlist" data-k="${k}" style="cursor:pointer"><div class="emo">${{spendCat:'🍔',commitCat:'💳',groceryCat:'🛒',payment:'💳',plannerType:'📌',vehicles:'🚗',vehicleItem:'🔧',homeItem:'🏠',priority:'❗',meal:'🍽️',taxRelief:'🧾'}[k]}</div><div class="main"><div class="t">${LIST_LABELS[k]}</div><div class="m">${h(L(k).slice(0,4).join(', '))}${L(k).length>4?'…':''}</div></div><span>›</span></div>`).join('')}
+    ${Object.keys(LIST_LABELS).map(k=>`<div class="row" data-act="editlist" data-k="${k}" style="cursor:pointer"><div class="emo">${{spendCat:'🍔',commitCat:'💳',payment:'💳',plannerType:'📌',vehicles:'🚗',vehicleItem:'🔧',homeItem:'🏠',priority:'❗',taxRelief:'🧾'}[k]}</div><div class="main"><div class="t">${LIST_LABELS[k]}</div><div class="m">${h(L(k).slice(0,4).join(', '))}${L(k).length>4?'…':''}</div></div><span>›</span></div>`).join('')}
     <div class="row" data-act="refresh" style="cursor:pointer"><div class="emo">🔄</div><div class="main"><div class="t">Refresh now</div><div class="m">The app also checks for updates every 20 seconds</div></div></div>
     ${D&&D.sheetUrl?`<a class="row" href="${h(D.sheetUrl)}" target="_blank" style="text-decoration:none;color:inherit"><div class="emo">📊</div><div class="main"><div class="t">Open the Google Sheet</div><div class="m">Change names, categories, vehicles in the Settings tab</div></div></a>`:''}
    </div><p style="font-size:12px;color:var(--muted);text-align:center;margin-top:16px">Our Daily Tracker · data in your private Firebase · receipts in Google Drive</p>`);
@@ -1161,10 +1282,10 @@ function openSettings(){
 /* ===================================================================== actions */
 const ACT={
   tab:d=>{S.tab=d.tab;store.set('tab',d.tab);render();scrollTo(0,0)},
-  go:d=>{S.tab=d.tab;if(d.seg){if(d.tab==='lists'){S.listSeg=d.seg;store.set('listSeg',d.seg)}else S.moneySeg=d.seg}store.set('tab',d.tab);render();scrollTo(0,0)},
+  go:d=>{if(d.tab==='lists')d={...d,tab:'todo'};S.tab=d.tab;if(d.seg){if(d.tab==='lists'){S.listSeg=d.seg;store.set('listSeg',d.seg)}else S.moneySeg=d.seg}store.set('tab',d.tab);render();scrollTo(0,0)},
   fab:()=>{const t=S.tab;if(t==='home')openChooser();else if(t==='calendar')openForm('Planner');
     else if(t==='money')S.moneySeg==='bills'?openForm('Commitments'):openForm('Spending');
-    else if(t==='lists')openForm(S.listSeg==='todo'?'Todo':S.listSeg==='meals'?'Meals':'Groceries');else openChooser(['Vehicles','Home'])},
+    else if(t==='todo'||t==='lists')openForm('Todo');else openChooser(['Vehicles','Home'])},
   add:d=>openForm(d.type),chooser:()=>openChooser(),
   edit:d=>openForm(d.type,d.row),
   close:closeSheet,save:saveForm,del:delForm,
@@ -1228,6 +1349,10 @@ const ACT={
   doneyes:d=>{if(FORM&&FORM.uploading)return toast('Please wait – receipt still uploading');
     const row=d.row,type=d.type,a=$('#dn_actual').value,on=$('#dn_sw').classList.contains('on'),nd=on?$('#dn_due').value:'',ne=on?$('#dn_est').value:'',rc=FORM?FORM.vals.receipt:'';closeSheet();
     write('markDone',[type,row,a,nd,ne,rc],()=>{const r=D[type].find(x=>x._row===row);r.status='Done';r.actual=a;r.receipt=rc;if(nd)D[type].push({...r,_row:'new',due:nd,est:ne,status:'Pending',actual:'',receipt:''})},nd?'✅ Done · next one scheduled':'✅ Marked done')},
+  hday:d=>{S.homeDay=d.d;render()},
+  addplan:d=>openForm('Planner',null,{start:d.d}),
+  bar:d=>{S.barDay=S.barDay===d.d?'':d.d;render()},
+  attall:()=>{S.attAll=!S.attAll;render()},
   setme:d=>{ME=d.v;store.set('me',ME);closeSheet();render();if(!isDemo)FBAPI.claimMe(d.v).catch(()=>{})},
   settings:()=>openSettings(),
   refresh:()=>{closeSheet();if(!isDemo)return toast('🔄 Live sync is on – changes appear automatically');refresh().then(()=>toast('🔄 Up to date'))},
@@ -1268,9 +1393,9 @@ const MOCK=(()=>{
     payment:['Cash','Debit Card','Credit Card','eWallet','Online Transfer'],plannerType:['Work','Off Day','Vacation','Plan','Appointment','Family'],
     vehicles:['Car','Motorcycle'],vehicleItem:['Service','Insurance','Road Tax','Repair','Tyres','Battery','Other'],
     homeItem:['Water Filter (Anways)','Aircond Service','Gas Cylinder','Other'],status:['Pending','Done'],months:MONTHS,
-    taxRelief:['Lifestyle (books, gadgets, internet, courses)','Lifestyle – sports & gym','Medical (self/spouse/child, incl. dental, check-up)','Medical – parents','Education fees (self)','Childcare / kindergarten fees','Life insurance & EPF','Education & medical insurance','SOCSO / EIS'],
+    taxRelief:TAX_LIST.map(t=>t[0]),
     priority:['High','Normal','Low'],meal:['Breakfast','Lunch','Dinner']},
-   taxLimits:{'Lifestyle (books, gadgets, internet, courses)':2500,'Lifestyle – sports & gym':1000,'Medical (self/spouse/child, incl. dental, check-up)':10000,'Medical – parents':8000,'Education fees (self)':7000,'Childcare / kindergarten fees':3000,'Life insurance & EPF':7000,'Education & medical insurance':4000,'SOCSO / EIS':350}},
+   taxLimits:Object.fromEntries(TAX_LIST)},
    Commitments:[
     {_row:5,item:'TNB Electricity',category:'Utilities',amount:180,dueDay:15,paidBy:'Fikri',notes:'',months:paidTo(false)},
     {_row:6,item:'Air Selangor',category:'Utilities',amount:35,dueDay:20,paidBy:'Fikri',notes:'',months:paidTo(false)},
@@ -1327,6 +1452,7 @@ const MOCK=(()=>{
     {_row:6,asset:'Aircond Service',item:'Service',due:dd(58),est:150,actual:'',status:'Pending',extra:6,notes:'2 units'}]};
   for(const k of Object.keys(db))if(Array.isArray(db[k]))db[k].forEach(r=>r._row=String(r._row));
   db.Commitments.forEach(r=>{r.paid={[String(y)]:r.months}});
+  ['Spending','Commitments'].forEach(k=>db[k].forEach(r=>{if(r.tax&&TAX_OLD[r.tax])r.tax=TAX_OLD[r.tax]}));
   {const tnb=db.Commitments.find(r=>r.item==='TNB Electricity');tnb.pay={};if(m>0){tnb.pay[y+'-'+String(m).padStart(2,'0')]={amt:212.4,on:'',receipt:'https://drive.google.com/',by:'Fikri'}}}
   const out=()=>{db.today=iso(new Date());db.syncedAt=Date.now();return JSON.parse(JSON.stringify(db))};
   return {
