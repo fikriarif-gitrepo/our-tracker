@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// Our Daily Tracker – only the two of you can read or write anything.
+// 1. Replace the two email addresses below with your Gmail addresses (lowercase).
+// 2. Paste this into Firebase console ▸ Firestore Database ▸ Rules, then click Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isUs() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+             'your.email@gmail.com',
+             'wife.email@gmail.com'
+           ];
+    }
+
+    match /households/main/{document=**} {
+      allow read, write: if isUs();
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
