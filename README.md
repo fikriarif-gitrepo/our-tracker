@@ -20,9 +20,11 @@ Live: https://fikriarif-gitrepo.github.io/our-tracker/  ·  Demo with sample dat
 | `backend/firestore.rules` | Who may read/write (template – real emails only in Firebase console) | rarely |
 | `backend/Bridge.gs` | Apps Script for receipts → Google Drive and old-sheet import (template – real email only in Apps Script) | rarely |
 | `docs/Setup_Guide.md` | Full setup from zero | – |
+| `docs/Notifications_Setup.md` | One-time setup for phone notifications | – |
+| `BACKLOG.md` | Ideas agreed for later | when planning |
 | `CHANGELOG.md` | What changed in each version | every release |
 
-> This repo is **public**. Never commit real email addresses, the bridge secret key, or the bridge URL. Those live only in Firebase, Apps Script and the app's own settings (stored in Firestore). The Firebase values in `config.js` are designed to be public; access is controlled by the Firestore rules.
+> This repo is **public**. Never commit real email addresses, the bridge secret key, the bridge URL, or the Firebase **service-account key** (.json). Those live only in Firebase, Apps Script and the app's own settings (stored in Firestore). The Firebase values in `config.js` are designed to be public; access is controlled by the Firestore rules.
 
 ## Releasing an update
 
@@ -39,6 +41,6 @@ To undo a bad release: GitHub Desktop → **History** → right-click the commit
 
 ## Data model (Firestore)
 
-`households/main/meta/settings` – names, emails, dropdown lists, tax limits, bridge URL/key
+`households/main/meta/settings` – names, emails, dropdown lists, tax limits, bridge URL/key, notification prefs (`notify`), phone tokens (`devices`), web-push key (`vapidKey`)
 `households/main/{commitments|spending|planner|vehicles|home|todo}` – one document per entry
 Bills keep payments per month in `pay["YYYY-MM"] = {amt, on, receipt, by}`.

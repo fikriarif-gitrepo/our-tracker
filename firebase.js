@@ -18,7 +18,20 @@ if(!window.TRACKER_DEMO){
       login:()=>A.signInWithPopup(auth,provider),
       logout:()=>A.signOut(auth),
       ts:()=>F.serverTimestamp(),
-      email:()=>auth.currentUser?auth.currentUser.email:''};
+      email:()=>auth.currentUser?auth.currentUser.email:'',
+      // ---- push notifications (Firebase Cloud Messaging), loaded only when needed
+      msg:async()=>{
+        if(FB._m!==undefined) return FB._m;
+        try{const M=await import(B+'firebase-messaging.js');FB._m=(await M.isSupported())?{M,m:M.getMessaging(app)}:null}
+        catch(e){console.warn(e);FB._m=null}
+        return FB._m;
+      },
+      pushToken:async(vapidKey)=>{
+        const x=await FB.msg(); if(!x) throw Object.assign(new Error('Push not supported here'),{code:'unsupported'});
+        const reg=await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+        return x.M.getToken(x.m,{vapidKey,serviceWorkerRegistration:reg});
+      },
+      pushOff:async()=>{const x=await FB.msg();if(x){try{await x.M.deleteToken(x.m)}catch(e){}}}};
     A.getRedirectResult(auth).catch(e=>console.warn(e));
     window.dispatchEvent(new Event('fb-ready'));
   }catch(e){console.error(e);window.dispatchEvent(new CustomEvent('fb-error',{detail:e}))}

@@ -1,7 +1,8 @@
 /* Our Daily Tracker – service worker
    - Lets the app open without signal (keeps a copy of the app files).
    - Always checks the network first, so new versions appear straight away.
-   - version.js is imported here, so bumping the version makes phones show "Update available". */
+   - version.js is imported here, so bumping the version makes phones show "Update available".
+   - Shows push notifications (reminders / partner alerts) and opens the right tab when tapped. */
 importScripts('version.js');
 const CACHE = 'our-tracker-' + (self.APP_VERSION || 'dev');
 const CORE = ['./', './index.html', './styles.css', './app.js', './firebase.js', './config.js', './version.js',
@@ -31,4 +32,31 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
   );
+});
+
+/* ---------- push notifications ---------- */
+self.addEventListener('push', e => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (x) { p = { data: { body: e.data ? e.data.text() : '' } }; }
+  const d = p.data || {}, n = p.notification || {};
+  const title = n.title || d.title || 'Our Daily Tracker';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: n.body || d.body || '',
+    icon: 'icon-192.png', badge: 'icon-192.png',
+    data: { tab: d.tab || '' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const tab = (e.notification.data && e.notification.data.tab) || 'home';
+  const url = new URL('./#' + tab, self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope)) {
+        c.postMessage({ type: 'open-tab', tab });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  }));
 });

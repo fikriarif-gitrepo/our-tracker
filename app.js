@@ -101,7 +101,8 @@ let RAW={settings:null}, unsubs=[], loaded=new Set(), USER=null, fromCache=false
 function buildSettings(s){
   const p=s.people&&s.people.length>=2?s.people:DEFAULT_SETTINGS().people, n=p.map(x=>x.name);
   return {names:n,people:p,lists:{...DEFAULT_SETTINGS().lists,...(s.lists||{}),paidBy:[n[0],n[1],'Joint'],who:[n[0],n[1],'Both'],status:['Pending','Done'],months:MONTHS},
-    taxLimits:s.taxLimits||{},bridgeUrl:s.bridgeUrl||'',bridgeKey:s.bridgeKey||''};
+    taxLimits:s.taxLimits||{},bridgeUrl:s.bridgeUrl||'',bridgeKey:s.bridgeKey||'',
+    notify:s.notify||{},devices:s.devices||{},vapidKey:s.vapidKey||''};
 }
 function assemble(){
   const d={today:iso(new Date()),settings:buildSettings(RAW.settings||{})};
@@ -205,6 +206,10 @@ const FBAPI={
     p[0]={name:a,email:String(e1??(p[0]&&p[0].email)??'').trim().toLowerCase()};p[1]={name:b,email:String(e2??(p[1]&&p[1].email)??'').trim().toLowerCase()};
     return FB.F.updateDoc(FB.settingsRef(),{people:p})},
   saveBridge:(url,key)=>FB.F.updateDoc(FB.settingsRef(),{bridgeUrl:url,bridgeKey:key}),
+  saveNotify:(name,prefs)=>FB.F.updateDoc(FB.settingsRef(),new FB.F.FieldPath('notify',name),prefs),
+  saveDevice:(name,id,dev)=>dev?FB.F.updateDoc(FB.settingsRef(),new FB.F.FieldPath('devices',name,id),dev)
+                            :FB.F.updateDoc(FB.settingsRef(),new FB.F.FieldPath('devices',name,id),FB.F.deleteField()),
+  saveVapid:(k)=>FB.F.updateDoc(FB.settingsRef(),{vapidKey:k}),
   claimMe:(name)=>{const p=JSON.parse(JSON.stringify(RAW.settings.people||[]));const i=p.findIndex(x=>x.name===name);
     if(i>=0&&!p[i].email&&USER){p[i].email=String(USER.email).toLowerCase();return FB.F.updateDoc(FB.settingsRef(),{people:p})}return Promise.resolve()},
   // owner = the person uploading (from their Gmail ▸ Names), so it lands in their own Drive sub-folder
@@ -808,7 +813,7 @@ function saveForm(){
   const obj=collect(); if(!obj) return;
   const {type,row}=FORM; closeSheet();
   if(row) write('saveRow',[type,row,obj],()=>Object.assign(D[type].find(r=>r._row===row),obj),'✅ Saved');
-  else write('saveRow',[type,null,obj],()=>D[type].push({...obj,_row:'new'+Date.now(),months:Array(12).fill(false)}),'✅ Added');
+  else{write('saveRow',[type,null,obj],()=>D[type].push({...obj,_row:'new'+Date.now(),months:Array(12).fill(false)}),'✅ Added');notifyAdded(type,obj)}
 }
 function delForm(){
   const {type,row}=FORM;
@@ -956,6 +961,86 @@ function openAccount(){
    <p class="hint">Your data is stored in Firebase and kept on this phone too, so it opens and saves even without signal.</p>
    <div class="actions"><button class="btn ghost" data-act="settings">Back</button><button class="btn danger" data-act="logout">Sign out</button></div>`);
 }
+/* ===================================================================== notifications */
+const DEVICE_ID=(()=>{let id=store.get('device');if(!id){id='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);store.set('device',id)}return id})();
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+const pushApi=()=>'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
+const myPrefs=()=>({bills:true,todos:true,renewals:true,partner:true,hour:9,daysBefore:3,...((D.settings.notify||{})[ME]||{})});
+const myDevice=()=>((D.settings.devices||{})[ME]||{})[DEVICE_ID];
+function phoneLabel(){const u=navigator.userAgent||'';return /iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android phone':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':'This device'}
+
+/** Tell the other person (called after add / pay / done). Never blocks or fails the save. */
+function notifyPartner(title,body,tab){
+  if(isDemo||!D||!ME||!D.settings.bridgeUrl) return;
+  const other=names().find(x=>x!==ME);
+  if(!other||!Object.keys((D.settings.devices||{})[other]||{}).length) return;   // partner has no phone registered
+  bridge({action:'notify',from:FB.email(),fromName:ME,title,body,tab}).catch(e=>console.warn('notify',e));
+}
+const ENTRY_LABEL={Spending:s=>`🍔 ${s.desc||s.category||'Spending'} · ${rm(s.amount)}`,Todo:x=>`✅ ${x.task}${x.who&&x.who!==ME?' (for '+x.who+')':''}`,
+  Planner:x=>`📌 ${x.title} · ${nice(x.start)}${x.end&&x.end!==x.start?' – '+nice(x.end):''}`,Commitments:b=>`💳 ${b.item} · ${rm(b.amount)}`,
+  Vehicles:r=>`🚗 ${r.asset} · ${r.item} due ${nice(r.due)}`,Home:r=>`🏠 ${r.asset} · ${r.item} due ${nice(r.due)}`};
+const TYPE_TAB={Spending:'money',Commitments:'money',Todo:'todo',Planner:'calendar',Vehicles:'due',Home:'due'};
+function notifyAdded(type,obj,count){
+  const f=ENTRY_LABEL[type]; if(!f) return;
+  if(count>1) return notifyPartner(`${ME} added ${count} ${type==='Spending'?'spendings':'entries'}`,`Total ${rm(obj.total||0)}`,TYPE_TAB[type]);
+  notifyPartner(`${ME} added`,f(obj),TYPE_TAB[type]);
+}
+
+function openNotify(){
+  const st=notifStatus(), pr=myPrefs(), s=D.settings, n=names(), other=n.find(x=>x!==ME);
+  const otherOn=Object.keys((s.devices||{})[other]||{}).length;
+  const tog=(k,lab,sub)=>`<div class="toggle"><span>${lab}<br><span class="hint" style="font-weight:500">${sub}</span></span><button class="sw2 ${pr[k]?'on':''}" data-act="ntog" data-k="${k}"></button></div>`;
+  const hours=[...Array(16)].map((_,i)=>i+6);
+  const ready=!!(s.bridgeUrl&&s.vapidKey);
+  openSheet(`<h3>🔔 Notifications</h3>
+   <div class="card" style="box-shadow:none;border:1px solid var(--line);margin-bottom:12px">
+     <div style="font-weight:750">${h(phoneLabel())} · ${st.icon} ${h(st.text)}</div>
+     <div class="hint" style="margin:4px 0 0">${st.help}</div>
+     ${st.action?`<div class="actions" style="margin-top:10px">${st.action}</div>`:''}
+   </div>
+   ${!ready?`<div class="demo">One-time setup needed (do it once, on one phone): ${!s.bridgeUrl?'connect <b>Receipts & import</b> first, then ':''}follow <b>docs/Notifications_Setup.md</b> and paste the web-push key below.</div>`:''}
+   <h2 style="margin-top:4px">What to notify me about</h2>
+   <div class="card" style="box-shadow:none;border:1px solid var(--line);padding:6px 14px">
+    ${tog('bills','💳 Bill reminders','Before the due day, on the day, and if late')}
+    ${tog('todos','✅ To-do reminders','The day before, on the day, and if overdue')}
+    ${tog('renewals','🔧 Renewal reminders','Service, insurance, road tax, filter – 14, 7 and 1 day before')}
+    ${tog('partner','👫 '+h(other||'Partner')+'’s activity','When '+h(other||'they')+' adds something or pays a bill')}
+   </div>
+   <div class="grid2" style="margin-top:12px">
+    <div class="f"><label>Daily reminder time</label><select id="n_hour">${hours.map(x=>`<option value="${x}" ${x===Number(pr.hour)?'selected':''}>${x<12?x+' am':x===12?'12 pm':(x-12)+' pm'}</option>`).join('')}</select></div>
+    <div class="f"><label>Bill reminder</label><select id="n_days">${[1,2,3,5,7].map(x=>`<option value="${x}" ${x===Number(pr.daysBefore)?'selected':''}>${x} day${x>1?'s':''} before</option>`).join('')}</select></div>
+   </div>
+   <div class="hint" style="margin-top:-4px">${other?`${h(other)}: ${otherOn?'✅ notifications on':'not turned on yet'}`:''}</div>
+   <div class="actions"><button class="btn ghost" data-act="settings">Back</button><button class="btn" data-act="nsave">Save</button></div>
+   <details style="margin-top:8px"><summary>Advanced · web-push key ${s.vapidKey?'✅':''}</summary>
+     <div class="f"><label>Web Push certificate key (from Firebase ▸ Cloud Messaging)</label><input type="text" id="n_vapid" value="${h(s.vapidKey)}" placeholder="B…"></div>
+     <div class="actions"><button class="btn ghost" data-act="vapidsave">Save key</button></div></details>`);
+}
+function notifStatus(){
+  if(isDemo) return {icon:'👀',text:'Demo mode',help:'Notifications work in the real app only.'};
+  const on=!!myDevice();
+  if(isIOS()&&!isStandalone()) return {icon:'📲',text:'Add to Home Screen first',help:'On iPhone, notifications only work in the app opened from the Home Screen icon. In Safari: Share ▸ Add to Home Screen, then open it from the icon and come back here.'};
+  if(!pushApi()) return {icon:'⚠️',text:'Not supported',help:'This browser can’t receive notifications. On iPhone you need iOS 16.4 or newer, using the Home Screen app.'};
+  if(Notification.permission==='denied') return {icon:'🚫',text:'Blocked',help:isIOS()?'Turn them back on in iPhone Settings ▸ Notifications ▸ Our Tracker.':'Allow notifications for this site in your browser settings.'};
+  if(on&&Notification.permission==='granted') return {icon:'✅',text:'On',help:'This phone will get reminders and alerts.',action:'<button class="btn ghost" data-act="ntest">Send test</button><button class="btn danger" data-act="noff">Turn off</button>'};
+  return {icon:'🔕',text:'Off',help:'Turn on to get reminders on this phone.',action:'<button class="btn ok" data-act="non">🔔 Turn on notifications</button>'};
+}
+async function enableNotif(){
+  const s=D.settings;
+  if(!s.bridgeUrl) return toast('Set up Receipts & import first – notifications are sent through the same bridge');
+  if(!s.vapidKey) return toast('Paste the web-push key under Advanced first (see the setup guide)');
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted') return toast(perm==='denied'?'Notifications were blocked':'Notifications not allowed'),openNotify();
+    toast('Turning on…');
+    const token=await FB.pushToken(s.vapidKey);
+    if(!token) throw new Error('No token');
+    await FBAPI.saveDevice(ME,DEVICE_ID,{token,label:phoneLabel(),email:FB.email(),added:new Date().toISOString()});
+    D.settings.devices={...(D.settings.devices||{}),[ME]:{...((D.settings.devices||{})[ME]||{}),[DEVICE_ID]:{token}}};
+    toast('✅ Notifications on');openNotify();
+  }catch(e){console.warn(e);toast('⚠️ '+(e.code==='unsupported'?'This browser can’t receive notifications':(e.message||e)))}
+}
 function openWho(){
   if(sheetOpen) return;
   const n=names();
@@ -968,6 +1053,7 @@ function openSettings(){
    <div class="f"><label>I am</label><div class="chips">${n.map(x=>`<button class="${x===ME?'on ':''}${whoCls(x)}" data-act="setme" data-v="${h(x)}">${h(x)}</button>`).join('')}</div></div>
    <div class="list" style="box-shadow:none;border:1px solid var(--line)">
     ${!isDemo?`<div class="row" data-act="account" style="cursor:pointer"><div class="emo">👤</div><div class="main"><div class="t">Account</div><div class="m">${h(USER?USER.email:'')}</div></div><span>›</span></div>`:''}
+    <div class="row" data-act="notify" style="cursor:pointer"><div class="emo">🔔</div><div class="main"><div class="t">Notifications</div><div class="m">${myDevice()?'✅ On for this phone':'Reminders & partner alerts'}</div></div><span>›</span></div>
     <div class="row" data-act="bridge" style="cursor:pointer"><div class="emo">📎</div><div class="main"><div class="t">Receipts & import</div><div class="m">${D&&D.settings.bridgeUrl?'✅ Google Drive connected':'Not set up yet'}</div></div><span>›</span></div>
     <div class="row" data-act="importsheet" style="cursor:pointer"><div class="emo">⬇️</div><div class="main"><div class="t">Import from Google Sheet</div><div class="m">One-time copy of your old tracker data</div></div><span>›</span></div>
     <div class="row" data-act="export" style="cursor:pointer"><div class="emo">📤</div><div class="main"><div class="t">Export to Excel</div><div class="m">Download everything as a spreadsheet</div></div><span>›</span></div>
@@ -995,7 +1081,9 @@ const ACT={
   bill:d=>{const b=D.Commitments.find(x=>x._row===d.row);if(b)openPay(b,d.y?+d.y:tYear(),+d.m)},
   payyes:()=>{if(FORM.uploading)return toast('Please wait – receipt still uploading');
     const {row,y,m}=FORM, a=$('#pay_amt').value, pay={amt:a===''?'':num(a),on:$('#pay_on').value||D.today,receipt:FORM.vals.receipt||'',by:ME||''};closeSheet();
-    write('payBill',[row,y,m,pay],()=>{const b=D.Commitments.find(x=>x._row===row);b.pay={...(b.pay||{}),[ymKey(y,m)]:pay}},'✅ Paid · '+rm(pay.amt))},
+    const wasPaid=!!billPay(D.Commitments.find(x=>x._row===row)||{},y,m), bn=(D.Commitments.find(x=>x._row===row)||{}).item||'a bill';
+    write('payBill',[row,y,m,pay],()=>{const b=D.Commitments.find(x=>x._row===row);b.pay={...(b.pay||{}),[ymKey(y,m)]:pay}},'✅ Paid · '+rm(pay.amt));
+    if(!wasPaid) notifyPartner(`${ME} paid ${bn}`,`${rm(pay.amt)} · ${MONTHS[m]} ${y}${pay.receipt?' · receipt attached':''}`,'money')},
   unpay:()=>{const {row,y,m}=FORM;closeSheet();
     write('unpayBill',[row,y,m],()=>{const b=D.Commitments.find(x=>x._row===row);if(b.pay)delete b.pay[ymKey(y,m)];if(b.paid&&b.paid[String(y)])b.paid[String(y)][m]=false;if(b.months&&y===tYear())b.months[m]=false},'Marked as not paid')},
   billm:d=>{S.billM=+d.m;render()},
@@ -1011,7 +1099,8 @@ const ACT={
   lseg:d=>{S.listSeg=d.s;store.set('listSeg',d.s);render()},
   todof:d=>{S.todoF=d.f;render()},
   todo:d=>{const row=d.row,x=D.Todo.find(r=>r._row===row);if(!x)return;const v=!x.done,on=v?D.today:'';
-    write('saveRow',['Todo',row,{done:v,doneOn:on}],()=>{x.done=v;x.doneOn=on},v?'✅ Done!':'Re-opened')},
+    write('saveRow',['Todo',row,{done:v,doneOn:on}],()=>{x.done=v;x.doneOn=on},v?'✅ Done!':'Re-opened');
+    if(v) notifyPartner(`${ME} finished a task`,`✅ ${x.task}`,'todo')},
   week:d=>{S.weekOff=+d.d===0?0:S.weekOff+ +d.d;render()},
   addmeal:d=>openForm('Meals',null,{date:d.d,meal:d.m}),
   pushing:()=>openPushIng(), pushyes:()=>pushIngredients(),
@@ -1036,7 +1125,8 @@ const ACT={
   bulkrm:d=>{BULK.rows.splice(+d.i,1);if(!BULK.rows.length)BULK.rows.push({amount:'',desc:'',category:'Food'});$('#bulkrows').innerHTML=BULK.rows.map(bulkRowHtml).join('')},
   bulksave:()=>{const rows=BULK.rows.filter(r=>num(r.amount)>0);if(!rows.length)return toast('Enter at least one amount');if(!BULK.date)return toast('Pick a date');
     const objs=rows.map(r=>({date:BULK.date,amount:num(r.amount),desc:r.desc.trim(),category:r.category,paidBy:BULK.paidBy,payment:BULK.payment}));
-    closeSheet();write('saveRows',['Spending',objs],()=>objs.forEach(o=>D.Spending.push({...o,_row:'new'+Math.random()})),`✅ ${objs.length} added · ${rm(objs.reduce((a,o)=>a+o.amount,0))}`)},
+    closeSheet();write('saveRows',['Spending',objs],()=>objs.forEach(o=>D.Spending.push({...o,_row:'new'+Math.random()})),`✅ ${objs.length} added · ${rm(objs.reduce((a,o)=>a+o.amount,0))}`);
+    notifyAdded('Spending',objs.length>1?{total:objs.reduce((a,o)=>a+o.amount,0)}:objs[0],objs.length)},
   bulkgsave:()=>{const lines=$('#bulkg').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)return toast('Type at least one item');
     const have=new Set(D.Groceries.map(g=>String(g.item).trim().toLowerCase()));let dup=0;
     const objs=lines.map(l=>{const p=l.split(',').map(x=>x.trim());return{item:p[0],stock:p[1]!==undefined&&p[1]!==''?num(p[1]):0,min:p[2]!==undefined&&p[2]!==''?num(p[2]):1,category:BULK.category||''}})
@@ -1047,11 +1137,24 @@ const ACT={
   sw:(d,el)=>{el.classList.toggle('on');$('#dn_next').style.display=el.classList.contains('on')?'':'none'},
   doneyes:d=>{if(FORM&&FORM.uploading)return toast('Please wait – receipt still uploading');
     const row=d.row,type=d.type,a=$('#dn_actual').value,on=$('#dn_sw').classList.contains('on'),nd=on?$('#dn_due').value:'',ne=on?$('#dn_est').value:'',rc=FORM?FORM.vals.receipt:'';closeSheet();
-    write('markDone',[type,row,a,nd,ne,rc],()=>{const r=D[type].find(x=>x._row===row);r.status='Done';r.actual=a;r.receipt=rc;if(nd)D[type].push({...r,_row:'new',due:nd,est:ne,status:'Pending',actual:'',receipt:''})},nd?'✅ Done · next one scheduled':'✅ Marked done')},
+    write('markDone',[type,row,a,nd,ne,rc],()=>{const r=D[type].find(x=>x._row===row);r.status='Done';r.actual=a;r.receipt=rc;if(nd)D[type].push({...r,_row:'new',due:nd,est:ne,status:'Pending',actual:'',receipt:''})},nd?'✅ Done · next one scheduled':'✅ Marked done');
+    {const r=D[type].find(x=>x._row===row);if(r)notifyPartner(`${ME} completed`,`${type==='Home'?'🏠':'🚗'} ${r.asset} · ${r.item}${a?' · '+rm(a):''}`,'due')}},
   hday:d=>{S.homeDay=d.d;render()},
   addplan:d=>openForm('Planner',null,{start:d.d}),
   bar:d=>{S.barDay=S.barDay===d.d?'':d.d;render()},
   attall:()=>{S.attAll=!S.attAll;render()},
+  notify:()=>openNotify(),
+  non:()=>enableNotif(),
+  noff:async()=>{try{await FBAPI.saveDevice(ME,DEVICE_ID,null);await FB.pushOff()}catch(e){}
+    if(D.settings.devices&&D.settings.devices[ME])delete D.settings.devices[ME][DEVICE_ID];toast('🔕 Off for this phone');openNotify()},
+  ntest:async()=>{const d=myDevice();if(!d)return;toast('Sending…');
+    try{await bridge({action:'testpush',name:ME,token:d.token});toast('📨 Sent – it should arrive in a few seconds')}catch(e){toast('⚠️ '+e.message)}},
+  ntog:(d,el)=>{el.classList.toggle('on')},
+  nsave:()=>{const pr={};document.querySelectorAll('#sheetin [data-act=ntog]').forEach(b=>pr[b.dataset.k]=b.classList.contains('on'));
+    pr.hour=num($('#n_hour').value);pr.daysBefore=num($('#n_days').value);
+    closeSheet();write('saveNotify',[ME,pr],()=>{D.settings.notify={...(D.settings.notify||{}),[ME]:pr}},'✅ Notification settings saved')},
+  vapidsave:()=>{const k=$('#n_vapid').value.trim();if(k&&!/^B[A-Za-z0-9_-]{60,}$/.test(k))return toast('That doesn\u2019t look like a web-push key (it starts with B and is ~88 characters)');
+    write('saveVapid',[k],()=>{D.settings.vapidKey=k},'✅ Key saved');setTimeout(openNotify,300)},
   setme:d=>{ME=d.v;store.set('me',ME);closeSheet();render();if(!isDemo)FBAPI.claimMe(d.v).catch(()=>{})},
   settings:()=>openSettings(),
   refresh:()=>{closeSheet();if(!isDemo)return toast('🔄 Live sync is on – changes appear automatically');refresh().then(()=>toast('🔄 Up to date'))},
@@ -1160,6 +1263,8 @@ const MOCK=(()=>{
     deleteRow:(n,row)=>{db[n]=db[n].filter(r=>r._row!==row);return out()},
     saveBridge:(u,k)=>{db.settings.bridgeUrl=u;db.settings.bridgeKey=k;return out()},
     claimMe:()=>out(),
+    saveNotify:(n,pr)=>{db.settings.notify={...(db.settings.notify||{}),[n]:pr};return out()},
+    saveDevice:()=>out(),saveVapid:(k)=>{db.settings.vapidKey=k;return out()},
     payBill:(row,yy,mm,pay)=>{const b=db.Commitments.find(r=>r._row===row);b.pay={...(b.pay||{}),[yy+'-'+String(mm+1).padStart(2,'0')]:pay};return out()},
     unpayBill:(row,yy,mm)=>{const b=db.Commitments.find(r=>r._row===row);if(b.pay)delete b.pay[yy+'-'+String(mm+1).padStart(2,'0')];if(b.paid&&b.paid[String(yy)])b.paid[String(yy)][mm]=false;return out()},
     saveRows:(n,objs)=>{objs.forEach(o=>{const r=Math.max(4,...db[n].map(x=>x._row))+1;db[n].push({...o,_row:String(r),months:n==='Commitments'?Array(12).fill(false):undefined})});return out()},
@@ -1178,6 +1283,10 @@ else{
   if(window.FB) startFB();
   else{window.addEventListener('fb-ready',startFB,{once:true});window.addEventListener('fb-error',e=>showFbError(e.detail),{once:true})}
 }
+/* ---------- open the right tab when a notification is tapped ---------- */
+function openTabFromHash(){const t=(location.hash||'').slice(1);if(['home','calendar','money','todo','due'].includes(t)){S.tab=t;store.set('tab',t);if(D)render();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}}
+openTabFromHash();
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='open-tab'){location.hash=e.data.tab;openTabFromHash()}});
 /* ---------- updates: when a new version is published, show a banner ---------- */
 function showUpdateBanner(){
   if($('#updbar')) return;
