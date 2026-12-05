@@ -23,7 +23,7 @@ window.FIREBASE_CONFIG = {
     storageBucket: "our-tracker-7afb6.firebasestorage.app",
     messagingSenderId: "688441618752",
     appId: "1:688441618752:web:aeb2b01a2ff40b821b0aa5"
-  };;
+  };
 /* ======================================================================== */
 window.TRACKER_DEMO = /^PASTE/.test(String(window.FIREBASE_CONFIG.apiKey)) || /[?&]demo\b/.test(location.search);
 </script>
@@ -226,6 +226,10 @@ nav.tabs button.on{color:var(--navy)}
 .limit.full .bar>i{background:var(--warn)}
 .ing{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .ing input{width:20px;height:20px}
+.sheettop{position:sticky;top:-8px;z-index:3;background:var(--card);margin:-8px -18px 4px;padding:8px 18px 4px;display:flex;justify-content:center;align-items:center;min-height:40px}
+.sheettop .grab{margin:4px auto}
+.sheetx{position:absolute;right:12px;top:8px;width:36px;height:36px;border-radius:50%;background:#F1EDE6;font-size:16px;font-weight:800;color:var(--muted);display:grid;place-items:center}
+.sheetx:active{transform:scale(.92)}
 body.out nav.tabs,body.out .fab,body.out #sync,body.out #mebtn{display:none}
 .login{min-height:72vh;display:grid;place-items:center;text-align:center}
 .login .card{padding:30px 22px;max-width:380px;width:100%}
@@ -290,7 +294,7 @@ const whoCls=w=>w===names()[0]?'p1':w===names()[1]?'p2':(w==='Both'||w==='Joint'
 /* ===================================================================== data layer: Firebase (or demo) */
 const isDemo=!!window.TRACKER_DEMO;
 const COLS={Commitments:'commitments',Groceries:'groceries',Spending:'spending',Planner:'planner',Vehicles:'vehicles',Home:'home',Todo:'todo',Meals:'meals'};
-const NUMK=new Set(['amount','dueDay','stock','min','price','est','actual','extra']);
+const NUMK=new Set(['amount','dueDay','stock','min','price','est','actual','extra','amt']);
 const DEFAULT_SETTINGS=()=>({
   people:[{name:'Fikri',email:''},{name:'Wife',email:''}],
   lists:{commitCat:['Utilities','Car Loan','Motorcycle Loan','House','Insurance','Internet / Phone','Subscription','Groceries (monthly)','Savings','Other'],
@@ -377,6 +381,10 @@ const FBAPI={
     objs.slice(i,i+400).forEach(o=>b.set(FB.F.doc(FB.col(COLS[n])),{...clean(o),...(n==='Commitments'&&!o.paid?{paid:{}}:{}),...(o.paid?{paid:o.paid}:{}),createdAt:FB.ts(),...stamp()}));
     await b.commit()}},
   deleteRow:(n,row)=>FB.F.deleteDoc(dref(n,row)),
+  payBill:(row,y,m,pay)=>FB.F.updateDoc(dref('Commitments',row),{['pay.'+ymKey(y,m)]:clean(pay),...stamp()}),
+  unpayBill:(row,y,m)=>{const b=(RAW.Commitments||[]).find(x=>x._row===row);const up={['pay.'+ymKey(y,m)]:FB.F.deleteField(),...stamp()};
+    if(b&&b.paid&&b.paid[String(y)]){const arr=[...b.paid[String(y)]];arr[m]=false;up['paid.'+y]=arr}
+    return FB.F.updateDoc(dref('Commitments',row),up)},
   toggleBill:(row,m,v)=>{const b=(RAW.Commitments||[]).find(x=>x._row===row);const y=String(new Date().getFullYear());
     const arr=[...((b&&b.paid&&b.paid[y])||Array(12).fill(false))];arr[m]=!!v;
     return FB.F.updateDoc(dref('Commitments',row),{['paid.'+y]:arr,...stamp()})},
@@ -395,7 +403,8 @@ const FBAPI={
   saveBridge:(url,key)=>FB.F.updateDoc(FB.settingsRef(),{bridgeUrl:url,bridgeKey:key}),
   claimMe:(name)=>{const p=JSON.parse(JSON.stringify(RAW.settings.people||[]));const i=p.findIndex(x=>x.name===name);
     if(i>=0&&!p[i].email&&USER){p[i].email=String(USER.email).toLowerCase();return FB.F.updateDoc(FB.settingsRef(),{people:p})}return Promise.resolve()},
-  uploadReceipt:async(name,mime,b64)=>{const r=await bridge({action:'upload',name,mime,data:b64,by:FB.email()});return r.url},
+  // owner = the person uploading (from their Gmail ▸ Names), so it lands in their own Drive sub-folder
+  uploadReceipt:async(name,mime,b64)=>{const r=await bridge({action:'upload',name,mime,data:b64,by:FB.email(),owner:ME||FB.email()});return r.url},
   importSheet:async(data)=>importData(data)
 };
 async function bridge(body,url,key){
@@ -487,9 +496,9 @@ function loadScript(src){return new Promise((res,rej)=>{const s=document.createE
 async function exportExcel(){
   if(!window.XLSX) await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js');
   const wb=XLSX.utils.book_new(), y=String(tYear());
-  const strip=r=>{const o={};for(const [k,v] of Object.entries(r)){if(k[0]==='_'||['createdAt','updatedAt','paid','months'].includes(k))continue;o[k]=v}return o};
+  const strip=r=>{const o={};for(const [k,v] of Object.entries(r)){if(k[0]==='_'||['createdAt','updatedAt','paid','months','pay'].includes(k))continue;o[k]=v}return o};
   for(const k of Object.keys(COLS)){
-    let rows=(D[k]||[]).map(r=>{const o=strip(r);if(k==='Commitments'){MONTHS.forEach((m,i)=>o[m+' '+y]=(r.months||[])[i]?'Paid':'')}return o});
+    let rows=(D[k]||[]).map(r=>{const o=strip(r);if(k==='Commitments'){MONTHS.forEach((m,i)=>o[m+' '+y]=billPaid(r,+y,i)?billAmt(r,+y,i):(billDue(r,+y,i)?'unpaid':''))}return o});
     if(!rows.length) rows=[{note:'No entries'}];
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),k);
   }
@@ -543,9 +552,9 @@ function vHome(){
   const t=D.today, tm=addDays(t,1), hr=new Date().getHours();
   const greet=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
   const m=tMonth(), y=tYear();
-  const bills=D.Commitments, bTotal=bills.reduce((a,b)=>a+num(b.amount),0);
-  const bPaid=bills.filter(b=>b.months[m]).reduce((a,b)=>a+num(b.amount),0);
-  const unpaid=bills.filter(b=>!b.months[m]);
+  const bills=billsDue(y,m), bTotal=bills.reduce((a,b)=>a+billAmt(b,y,m),0);
+  const bPaid=bills.filter(b=>billPaid(b,y,m)).reduce((a,b)=>a+billAmt(b,y,m),0);
+  const unpaid=bills.filter(b=>!billPaid(b,y,m));
   const sp=spendIn(y,m), spT=sp.reduce((a,s)=>a+num(s.amount),0);
   const byCat={}; sp.forEach(s=>byCat[s.category||'Other']=(byCat[s.category||'Other']||0)+num(s.amount));
   const topCat=Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
@@ -601,13 +610,13 @@ function vCalendar(){
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const s=iso(d);
     if(i===35&&d.getMonth()!==m)break;
-    const ev=plansOn(s,who), dd=due.filter(r=>r.due===s), bd=d.getMonth()===m?bills.filter(b=>num(b.dueDay)===d.getDate()&&!(y===tYear()&&b.months[m])):[];
+    const ev=plansOn(s,who), dd=due.filter(r=>r.due===s), bd=d.getMonth()===m?bills.filter(b=>num(b.dueDay)===d.getDate()&&billDue(b,y,m)&&!billPaid(b,y,m)):[];
     cells+=`<div class="day ${d.getMonth()!==m?'out':''} ${s===sel?'sel':''} ${s===D.today?'today':''}" data-act="day" data-d="${s}">
       <div class="n"><span>${d.getDate()}</span><span class="mk">${dd.length?'🔧':''}${bd.length?'💳':''}</span></div>
       ${ev.slice(0,3).map(e=>`<span class="ev ${whoCls(e.who)}">${h(e.title)}</span>`).join('')}${ev.length>3?`<span class="more">+${ev.length-3} more</span>`:''}</div>`;
   }
   const dayEv=plansOn(sel,who), dayDue=due.filter(r=>r.due===sel), selD=parse(sel);
-  const dayBills=bills.filter(b=>num(b.dueDay)===selD.getDate());
+  const dayBills=bills.filter(b=>num(b.dueDay)===selD.getDate()&&billDue(b,selD.getFullYear(),selD.getMonth()));
   return `
   <div class="monthnav"><button class="nav" data-act="cal" data-d="-1">‹</button><b>${MONTHS_L[m]} ${y}</b><button class="nav" data-act="cal" data-d="1">›</button></div>
   <div class="scroller">
@@ -623,17 +632,54 @@ function vCalendar(){
     ${dayEv.map(e=>`<div class="row"><div class="emo">${ic(e.type,'📌')}</div><div class="main" data-act="edit" data-type="Planner" data-row="${e._row}">
       <div class="t">${h(e.title)}</div><div class="m">${h(e.type||'')}${e.end&&e.end!==e.start?` · ${nice(e.start)} → ${nice(e.end)}`:''}${e.notes?' · '+h(e.notes):''}</div></div><span class="chip ${whoCls(e.who)}">${h(e.who)}</span></div>`).join('')}
     ${dayDue.map(dueRow).join('')}
-    ${dayBills.map(b=>billRow(b,selD.getMonth())).join('')}
+    ${dayBills.map(b=>billRow(b,selD.getMonth(),selD.getFullYear())).join('')}
   </div>`:`<div class="card empty"><span>🌤️</span>Nothing on this day.<br><button class="btn" style="margin-top:10px" data-act="add" data-type="Planner">Add a plan</button></div>`}`;
 }
 
-function billRow(b,m){
-  const paid=!!b.months[m], cur=m===tMonth(), day=parse(D.today).getDate();
+/* ---------- recurring bills ---------- */
+const ymKey=(y,m)=>y+'-'+pad(m+1);
+const billFreq=b=>b.freq||'Monthly';
+const dueMonthIdx=b=>{const i=MONTHS.indexOf(b.dueMonth);return i<0?0:i};
+function billDue(b,y,m){
+  const k=ymKey(y,m);
+  if(b.from&&k<b.from) return false;
+  if(b.end&&k>b.end) return false;
+  const f=billFreq(b);
+  if(f==='Yearly') return m===dueMonthIdx(b);
+  if(f==='Quarterly') return ((m-dueMonthIdx(b))%3+3)%3===0;
+  return true;
+}
+function billPay(b,y,m){
+  const p=b.pay&&b.pay[ymKey(y,m)]; if(p) return p;
+  if(b.paid&&b.paid[String(y)]&&b.paid[String(y)][m]) return {amt:num(b.amount),legacy:1};
+  if(y===tYear()&&!b.paid&&b.months&&b.months[m]&&!b.pay) return {amt:num(b.amount),legacy:1};
+  return null;
+}
+const billPaid=(b,y,m)=>!!billPay(b,y,m);
+const billAmt=(b,y,m)=>{const p=billPay(b,y,m);return p&&p.amt!==''&&p.amt!=null?num(p.amt):num(b.amount)};
+const billsDue=(y,m)=>D.Commitments.filter(b=>billDue(b,y,m));
+function billLeft(b){
+  if(!b.end) return null;
+  let y=tYear(),m=tMonth(),n=0;
+  for(let i=0;i<600;i++){if(ymKey(y,m)>b.end)break;if(billDue(b,y,m)&&!billPaid(b,y,m))n++;m++;if(m>11){m=0;y++}}
+  return n;
+}
+function billNext(b){
+  let y=tYear(),m=tMonth();
+  for(let i=0;i<60;i++){if(billDue(b,y,m)&&!billPaid(b,y,m))return MONTHS[m]+' '+y;m++;if(m>11){m=0;y++}}
+  return b.end&&ymKey(tYear(),tMonth())>b.end?'finished':'—';
+}
+const freqLabel=b=>{const f=billFreq(b);return f==='Yearly'?`Yearly (${b.dueMonth||'Jan'})`:f==='Quarterly'?`Every 3 months`:'Monthly'};
+const lastAmt=(b,y,m)=>{for(let i=1;i<=12;i++){let mm=m-i,yy=y;while(mm<0){mm+=12;yy--}const p=b.pay&&b.pay[ymKey(yy,mm)];if(p&&p.amt!==''&&p.amt!=null)return num(p.amt)}return num(b.amount)};
+function billRow(b,m,y){
+  y=y??tYear();
+  const p=billPay(b,y,m), paid=!!p, cur=m===tMonth()&&y===tYear(), day=parse(D.today).getDate();
   const late=cur&&!paid&&num(b.dueDay)&&day>num(b.dueDay), soon=cur&&!paid&&num(b.dueDay)&&!late&&num(b.dueDay)-day<=3;
-  return `<div class="row"><button class="check ${paid?'on':''}" data-act="bill" data-row="${b._row}" data-m="${m}" aria-label="Paid"></button>
+  const left=billLeft(b), diffAmt=paid&&!p.legacy&&p.amt!==''&&num(p.amt)!==num(b.amount);
+  return `<div class="row"><button class="check ${paid?'on':''}" data-act="bill" data-row="${b._row}" data-m="${m}" data-y="${y}" aria-label="Paid"></button>
     <div class="main" data-act="edit" data-type="Commitments" data-row="${b._row}"><div class="t">${ic(b.category,'🧾')} ${h(b.item)}</div>
-    <div class="m">${b.dueDay?'Due '+ordinal(b.dueDay):'No due day'}${b.paidBy?' · '+h(b.paidBy):''} ${late?'<span class="chip bad">Late</span>':soon?'<span class="chip warn">Due soon</span>':''}</div></div>
-    <div class="amt ${paid?'green':''}">${rm(b.amount)}</div></div>`;
+    <div class="m">${b.dueDay?'Due '+ordinal(b.dueDay):'No due day'}${billFreq(b)!=='Monthly'?' · '+freqLabel(b):''}${b.paidBy?' · '+h(b.paidBy):''} ${late?'<span class="chip bad">Late</span>':soon?'<span class="chip warn">Due soon</span>':''}${left!==null?` <span class="chip">${left} payment${left===1?'':'s'} left</span>`:''}${p&&p.receipt?rcLink(p.receipt):''}</div></div>
+    <div style="text-align:right"><div class="amt ${paid?'green':''}">${rm(billAmt(b,y,m))}</div>${diffAmt?`<div class="hint" style="margin:0">usual ${rm(b.amount)}</div>`:''}</div></div>`;
 }
 const ordinal=n=>{n=num(n);const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
 
@@ -642,15 +688,32 @@ function vMoney(){
   return seg+(S.moneySeg==='bills'?vBills():S.moneySeg==='tax'?vTax():vSpend());
 }
 function vBills(){
-  const m=S.billM, bills=[...D.Commitments].sort((a,b)=>num(a.dueDay)-num(b.dueDay));
-  const tot=bills.reduce((a,b)=>a+num(b.amount),0), paid=bills.filter(b=>b.months[m]).reduce((a,b)=>a+num(b.amount),0);
-  const left=bills.filter(b=>!b.months[m]).length;
-  return `<div class="scroller">${MONTHS.map((x,i)=>{const any=bills.some(b=>!b.months[i])&&i<=tMonth();return`<button class="pill ${i===m?'on':''}" data-act="billm" data-m="${i}">${x}${any&&i!==m?'<span class="badge"></span>':''}</button>`}).join('')}</div>
-  <div class="card"><div class="stat"><div class="lbl">${MONTHS_L[m]} ${tYear()}</div><div class="val">${rm(paid)} <span style="font-size:14px;color:var(--muted);font-weight:600">of ${rm(tot)} paid</span></div>
+  const m=S.billM, y=S.billY||tYear(), all=[...D.Commitments].sort((a,b)=>num(a.dueDay)-num(b.dueDay));
+  const due=all.filter(b=>billDue(b,y,m)), notDue=all.filter(b=>!billDue(b,y,m));
+  const tot=due.reduce((a,b)=>a+billAmt(b,y,m),0), paid=due.filter(b=>billPaid(b,y,m)).reduce((a,b)=>a+billAmt(b,y,m),0);
+  const left=due.filter(b=>!billPaid(b,y,m)).length;
+  const past=i=>y<tYear()||(y===tYear()&&i<=tMonth());
+  return `<div class="monthnav"><button class="nav" data-act="billy" data-d="-1">‹</button><b>${y}</b><button class="nav" data-act="billy" data-d="1">›</button></div>
+  <div class="scroller">${MONTHS.map((x,i)=>{const any=past(i)&&all.some(b=>billDue(b,y,i)&&!billPaid(b,y,i));return`<button class="pill ${i===m?'on':''}" data-act="billm" data-m="${i}">${x}${any&&i!==m?'<span class="badge"></span>':''}</button>`}).join('')}</div>
+  <div class="card"><div class="stat"><div class="lbl">${MONTHS_L[m]} ${y}</div><div class="val">${rm(paid)} <span style="font-size:14px;color:var(--muted);font-weight:600">of ${rm(tot)} paid</span></div>
   <div class="bar"><i style="width:${tot?Math.round(paid/tot*100):0}%"></i></div>
-  <div class="note" style="margin-top:8px">${left?`<b class="red">${left} unpaid · ${rm(tot-paid)}</b> — tap the circle when paid`:'<b class="green">🎉 Everything paid this month</b>'}</div></div></div>
-  <h2>Commitments <button data-act="add" data-type="Commitments">+ Add bill</button></h2>
-  ${bills.length?`<div class="list">${bills.map(b=>billRow(b,m)).join('')}</div>`:'<div class="card empty"><span>💳</span>No bills yet. Add your utilities and loans.</div>'}`;
+  <div class="note" style="margin-top:8px">${left?`<b class="red">${left} unpaid · ${rm(tot-paid)}</b> — tap the circle to record a payment`:due.length?'<b class="green">🎉 Everything paid this month</b>':'Nothing due this month'}</div></div></div>
+  <h2>Due in ${MONTHS[m]} <button data-act="add" data-type="Commitments">+ Add bill</button></h2>
+  ${due.length?`<div class="list">${due.map(b=>billRow(b,m,y)).join('')}</div>`:all.length?'<div class="card empty" style="padding:16px">No bills due this month.</div>':'<div class="card empty"><span>💳</span>No bills yet. Add your loans, insurance and utilities once – they repeat automatically.</div>'}
+  ${notDue.length?`<details ${due.length?'':'open'}><summary>Not due in ${MONTHS[m]} (${notDue.length}) ▾</summary><div class="list">${notDue.map(b=>`<div class="row" data-act="edit" data-type="Commitments" data-row="${b._row}" style="cursor:pointer;opacity:.8"><div class="emo">${ic(b.category,'🧾')}</div>
+    <div class="main"><div class="t">${h(b.item)}</div><div class="m">${freqLabel(b)} · next: ${billNext(b)}${b.end?' · ends '+MONTHS[+b.end.slice(5,7)-1]+' '+b.end.slice(0,4):''}</div></div><div class="amt">${rm(b.amount)}</div></div>`).join('')}</div></details>`:''}`;
+}
+function openPay(b,y,m){
+  const p=billPay(b,y,m), def=p?billAmt(b,y,m):lastAmt(b,y,m);
+  FORM={type:'Commitments',row:b._row,kind:'pay',vals:{receipt:(p&&p.receipt)||''},uploading:false,y,m};
+  openSheet(`<h3>${p?'✓ Paid':'Record payment'} · ${h(b.item)}</h3>
+   <p class="hint" style="margin-top:-8px">${MONTHS_L[m]} ${y}${b.dueDay?' · due '+ordinal(b.dueDay):''} · ${freqLabel(b)}</p>
+   <div class="f"><label>Amount paid</label><div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="pay_amt" value="${def}"></div>
+     ${num(b.amount)?`<div class="hint">Usual amount: ${rm(b.amount)}. Change it if this month's bill is different (e.g. TNB).</div>`:''}</div>
+   <div class="f"><label>Paid on</label><input type="date" id="pay_on" value="${h((p&&p.on)||D.today)}"></div>
+   <div class="f"><label>Receipt / transfer slip (optional)</label><div id="att_receipt">${attachHtml('receipt')}</div><input type="file" id="file_receipt" accept="image/*,application/pdf" style="display:none" onchange="pickFile('receipt',this)"></div>
+   <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn ok" data-act="payyes">${p?'Save':'✓ Mark paid'}</button></div>
+   ${p?'<div class="actions"><button class="btn danger" data-act="unpay">↩︎ Mark as not paid</button></div>':''}`);
 }
 function vSpend(){
   const {y,m}=S.sp, all=spendIn(y,m), n=names();
@@ -735,7 +798,9 @@ function vMeals(){
 function taxItems(y){
   const n=names(), out=[];
   D.Spending.filter(s=>s.tax&&String(s.date).startsWith(String(y))).forEach(s=>out.push({who:s.claimBy||s.paidBy,cat:s.tax,amt:num(s.amount),label:s.desc||s.category||'Spending',date:s.date,receipt:s.receipt,type:'Spending',row:s._row}));
-  D.Commitments.filter(b=>b.tax).forEach(b=>{const pm=(b.paid&&b.paid[String(y)])||(y===tYear()?b.months:[]);const k=pm.filter(Boolean).length;if(k)out.push({who:b.claimBy||b.paidBy,cat:b.tax,amt:num(b.amount)*k,label:`${b.item} (${k} month${k>1?'s':''} paid)`,date:'',receipt:'',type:'Commitments',row:b._row,bill:1})});
+  D.Commitments.filter(b=>b.tax).forEach(b=>{let k=0,amt=0,miss=0,first='';
+    for(let m=0;m<12;m++){const p=billPay(b,y,m);if(!p)continue;k++;amt+=billAmt(b,y,m);if(p.receipt){first=first||p.receipt}else miss++}
+    if(k)out.push({who:b.claimBy||b.paidBy,cat:b.tax,amt,label:`${b.item} (${k} payment${k>1?'s':''}${miss?`, ${miss} without receipt`:''})`,date:'',receipt:miss?'':first,type:'Commitments',row:b._row,bill:miss?0:1})});
   return out;
 }
 function vTax(){
@@ -807,9 +872,13 @@ const FORMS={
   {k:'who',l:'Who',t:'chips',list:'who',req:1,def:()=>ME},{k:'type',l:'Type',t:'chips',list:'plannerType',def:'Plan'},
   {k:'start',l:'Date',t:'date',req:1,def:()=>S.tab==='calendar'?S.selDay:D.today},{k:'end',l:'Until (optional, for multi-day)',t:'date'},
   {k:'notes',l:'Notes',t:'text'}]},
- Commitments:{title:'💳 Monthly bill',fields:[
-  {k:'item',l:'Name',t:'text',req:1,ph:'e.g. TNB, Car loan'},{k:'amount',l:'Amount per month',t:'money',req:1},
+ Commitments:{title:'💳 Recurring bill',fields:[
+  {k:'item',l:'Name',t:'text',req:1,ph:'e.g. Car loan (Maybank), TNB, Medical card'},{k:'amount',l:'Usual amount',t:'money',req:1},
+  {k:'freq',l:'How often',t:'chips',opts:['Monthly','Quarterly','Yearly'],def:'Monthly'},
+  {k:'dueMonth',l:'Due month (for quarterly: the first one)',t:'chips',opts:MONTHS,def:()=>MONTHS[tMonth()],showIf:'freq!=Monthly'},
   {k:'category',l:'Category',t:'chips',list:'commitCat'},{k:'dueDay',l:'Due day of month (1–31)',t:'number'},
+  {k:'from',l:'First payment month (optional)',t:'month',ph:'yyyy-mm'},
+  {k:'end',l:'Last payment month (optional – e.g. when the loan ends)',t:'month',ph:'yyyy-mm'},
   {k:'paidBy',l:'Usually paid by',t:'chips',list:'paidBy',def:()=>ME},{k:'notes',l:'Notes',t:'text'},
   {k:'tax',l:'Tax relief (e.g. life / medical insurance) – optional',t:'select',list:'taxRelief'},
   {k:'claimBy',l:'Claim under',t:'chips',list:'names',def:()=>ME,showIf:'tax'}]},
@@ -827,8 +896,23 @@ const FORMS={
   {k:'actual',l:'Actual cost',t:'money',edit:1},{k:'status',l:'Status',t:'chips',list:'status',edit:1},{k:'notes',l:'Notes',t:'text'},{k:'receipt',l:'Receipt',t:'file'}]}
 };
 let FORM=null;
-function openSheet(html){$('#sheetin').innerHTML='<div class="grab"></div>'+html;$('#scrim').classList.add('on');$('#sheet').classList.add('on');sheetOpen=true}
-function closeSheet(){$('#scrim').classList.remove('on');$('#sheet').classList.remove('on');sheetOpen=false;FORM=null}
+let sheetHist=false;   // a history entry exists for the open pop-up, so the phone's Back closes it
+function openSheet(html){
+  $('#sheetin').innerHTML='<div class="sheettop"><div class="grab"></div><button type="button" class="sheetx" data-act="close" aria-label="Close">✕</button></div>'+html;
+  $('#sheetin').scrollTop=0;
+  if(!sheetOpen&&!sheetHist){if(ignorePop>0)wantPush=true;else{try{history.pushState({sheet:1},'');sheetHist=true}catch(e){}}}
+  $('#scrim').classList.add('on');$('#sheet').classList.add('on');sheetOpen=true;
+}
+function closeSheet(fromBack){
+  $('#scrim').classList.remove('on');$('#sheet').classList.remove('on');sheetOpen=false;FORM=null;
+  if(sheetHist&&fromBack!==true){sheetHist=false;ignorePop++;try{history.back()}catch(e){ignorePop--}}
+  else if(fromBack===true) sheetHist=false;
+}
+let ignorePop=0, wantPush=false;
+window.addEventListener('popstate',()=>{
+  if(ignorePop>0){ignorePop--;if(wantPush&&sheetOpen&&!sheetHist){try{history.pushState({sheet:1},'');sheetHist=true}catch(e){}}wantPush=false;return}
+  if(sheetOpen)closeSheet(true);else sheetHist=false;
+});
 
 const optsFor=f=>f.opts||(f.list==='names'?names():L(f.list));
 function openForm(type,row,preset){
@@ -849,12 +933,15 @@ function openForm(type,row,preset){
     return wrap(`<input type="${f.t}" ${f.t==='number'?'inputmode="numeric"':''} id="fk_${f.k}" value="${h(v)}" placeholder="${h(f.ph||'')}">`);
   }).join('');
   openSheet(`<h3>${rec?'Edit':'Add'} ${cfg.title}</h3><form id="frm" onsubmit="return false">${body}
-    <div class="actions">${rec?'<button type="button" class="btn danger" data-act="del">🗑 Delete</button>':''}<button type="button" class="btn" data-act="save">${rec?'Save changes':'Add'}</button></div></form>`);
+    <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn" data-act="save">${rec?'Save changes':'Add'}</button></div>
+    ${rec?'<div class="actions"><button type="button" class="btn danger" data-act="del">🗑 Delete</button></div>':''}</form>`);
   formShow();
   const firstInput=$('#sheetin input[type=text],#sheetin input[type=number]'); if(firstInput&&!rec&&!('ontouchstart' in window)) setTimeout(()=>firstInput.focus(),260);
 }
+function showOk(expr,get){const m=String(expr).match(/^(\w+)(!=|=)(.*)$/);if(!m)return !!get(expr);const v=get(m[1]);return m[2]==='='?v===m[3]:(!!v&&v!==m[3])}
 function formShow(){
-  document.querySelectorAll('#sheetin [data-show]').forEach(el=>{const k=el.dataset.show;const src=document.getElementById('fk_'+k);const v=src?src.value:(FORM&&FORM.vals[k]);el.style.display=v?'':'none'});
+  const get=k=>{const src=document.getElementById('fk_'+k);return src?src.value:(FORM&&FORM.vals[k])};
+  document.querySelectorAll('#sheetin [data-show]').forEach(el=>{el.style.display=showOk(el.dataset.show,get)?'':'none'});
 }
 function attachHtml(k){
   const v=FORM.vals[k];
@@ -888,13 +975,16 @@ function collect(){
   if(FORM.uploading){toast('Please wait – receipt still uploading');return null}
   const fields=cfg.fields.filter(f=>!f.edit||FORM.row);
   fields.forEach(f=>{const el=document.getElementById('fk_'+f.k);let v=el?el.value.trim():FORM.vals[f.k];if(f.map)v=f.map[v]===true;out[f.k]=v??''});
-  fields.forEach(f=>{if(f.showIf&&!out[f.showIf])out[f.k]=''});
+  fields.forEach(f=>{if(f.showIf&&!showOk(f.showIf,k=>out[k]))out[f.k]=''});
+  for(const f of fields){if(f.t==='month'&&out[f.k]&&!/^\d{4}-\d{2}$/.test(out[f.k]))return toast(f.l.split(' (')[0]+': use the format yyyy-mm, e.g. 2029-03'),null}
+  if(out.from&&out.end&&out.end<out.from){toast('Last payment month is before the first one');return null}
   for(const f of fields){if(f.req&&(out[f.k]===undefined||String(out[f.k]).trim()===''))return toast('Please fill in: '+f.l),null}
   if(out.end&&out.start&&out.end<out.start){toast('“Until” date is before the start date');return null}
   if(FORM.type==='Todo'&&'done' in out){const rec=FORM.row&&D.Todo.find(r=>r._row===FORM.row);out.doneOn=out.done?(rec&&rec.doneOn)||D.today:''}
   return out;
 }
 function saveForm(){
+  if(!FORM||FORM.kind) return;
   const obj=collect(); if(!obj) return;
   const {type,row}=FORM; closeSheet();
   if(row) write('saveRow',[type,row,obj],()=>Object.assign(D[type].find(r=>r._row===row),obj),'✅ Saved');
@@ -907,7 +997,7 @@ function delForm(){
 }
 function openChooser(only){
   const opts=[['Spending','🍔','Spending','Food, drinks, petrol…'],['Todo','✅','To-do','Shared task'],['Planner','📌','Plan','Work, off day, vacation'],['Meals','🍽️','Meal','Plan a dish'],
-    ['Commitments','💳','Monthly bill','Utilities, loans'],['Groceries','🛒','Grocery item','Stock to track'],['Vehicles','🚗','Vehicle','Service, insurance, road tax'],['Home','🏠','Home item','Water filter etc.']].filter(o=>!only||only.includes(o[0]));
+    ['Commitments','💳','Recurring bill','Loans, insurance, utilities'],['Groceries','🛒','Grocery item','Stock to track'],['Vehicles','🚗','Vehicle','Service, insurance, road tax'],['Home','🏠','Home item','Water filter etc.']].filter(o=>!only||only.includes(o[0]));
   openSheet(`<h3>What do you want to add?</h3><div class="choose">${opts.map(o=>`<button data-act="add" data-type="${o[0]}"><span>${o[1]}</span>${o[2]}<small>${o[3]}</small></button>`).join('')}</div>`);
 }
 function openDone(type,row){
@@ -1082,8 +1172,14 @@ const ACT={
   chip:(d,el)=>{FORM.vals[d.k]=FORM.vals[d.k]===d.v?'':d.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===FORM.vals[d.k]));formShow()},
   pickfile:d=>{const i=document.getElementById('file_'+d.k);if(i)i.click()},
   rmfile:d=>{FORM.vals[d.k]='';$('#att_'+d.k).innerHTML=attachHtml(d.k)},
-  bill:d=>{const row=d.row,m=+d.m,b=D.Commitments.find(x=>x._row===row);const v=!b.months[m];write('toggleBill',[row,m,v],()=>{b.months[m]=v},v?'✅ Marked paid':'Marked unpaid')},
+  bill:d=>{const b=D.Commitments.find(x=>x._row===d.row);if(b)openPay(b,d.y?+d.y:tYear(),+d.m)},
+  payyes:()=>{if(FORM.uploading)return toast('Please wait – receipt still uploading');
+    const {row,y,m}=FORM, a=$('#pay_amt').value, pay={amt:a===''?'':num(a),on:$('#pay_on').value||D.today,receipt:FORM.vals.receipt||'',by:ME||''};closeSheet();
+    write('payBill',[row,y,m,pay],()=>{const b=D.Commitments.find(x=>x._row===row);b.pay={...(b.pay||{}),[ymKey(y,m)]:pay}},'✅ Paid · '+rm(pay.amt))},
+  unpay:()=>{const {row,y,m}=FORM;closeSheet();
+    write('unpayBill',[row,y,m],()=>{const b=D.Commitments.find(x=>x._row===row);if(b.pay)delete b.pay[ymKey(y,m)];if(b.paid&&b.paid[String(y)])b.paid[String(y)][m]=false;if(b.months&&y===tYear())b.months[m]=false},'Marked as not paid')},
   billm:d=>{S.billM=+d.m;render()},
+  billy:d=>{S.billY=(S.billY||tYear())+ +d.d;render()},
   mseg:d=>{S.moneySeg=d.s;render()},
   spm:d=>{let m=S.sp.m+ +d.d,y=S.sp.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.sp={y,m};render()},
   spcat:d=>{S.spCat=S.spCat===d.c?'':d.c;render()},
@@ -1179,10 +1275,11 @@ const MOCK=(()=>{
     {_row:5,item:'TNB Electricity',category:'Utilities',amount:180,dueDay:15,paidBy:'Fikri',notes:'',months:paidTo(false)},
     {_row:6,item:'Air Selangor',category:'Utilities',amount:35,dueDay:20,paidBy:'Fikri',notes:'',months:paidTo(false)},
     {_row:7,item:'Unifi',category:'Internet / Phone',amount:139,dueDay:5,paidBy:'Wife',notes:'',months:paidTo(true)},
-    {_row:8,item:'Car Loan',category:'Car Loan',amount:850,dueDay:7,paidBy:'Fikri',notes:'',months:paidTo(true)},
+    {_row:8,item:'Car Loan',category:'Car Loan',amount:850,dueDay:7,paidBy:'Fikri',notes:'Maybank',months:paidTo(true),end:(y+2)+'-03'},
     {_row:9,item:'Motorcycle Loan',category:'Motorcycle Loan',amount:220,dueDay:10,paidBy:'Fikri',notes:'',months:paidTo(false)},
     {_row:10,item:'Groceries budget',category:'Groceries (monthly)',amount:800,dueDay:1,paidBy:'Joint',notes:'',months:paidTo(true)},
-    {_row:11,item:'Medical card (Takaful)',category:'Insurance',amount:250,dueDay:3,paidBy:'Fikri',notes:'',months:paidTo(true),tax:'Education & medical insurance',claimBy:'Fikri'}],
+    {_row:11,item:'Medical card (Takaful)',category:'Insurance',amount:1800,dueDay:3,paidBy:'Fikri',notes:'Paid yearly',months:paidTo(true),freq:'Yearly',dueMonth:MONTHS[m],tax:'Education & medical insurance',claimBy:'Fikri'},
+    {_row:12,item:'Car insurance',category:'Insurance',amount:1450,dueDay:15,paidBy:'Fikri',notes:'',months:Array(12).fill(false),freq:'Yearly',dueMonth:MONTHS[(m+3)%12]}],
    Groceries:[
     {_row:5,item:'Rice 10kg',category:'Rice & Grains',stock:1,min:1,unit:'bag',price:32,notes:''},
     {_row:6,item:'Cooking Oil 5kg',category:'Dry Goods',stock:2,min:1,unit:'bottle',price:30,notes:''},
@@ -1229,6 +1326,8 @@ const MOCK=(()=>{
     {_row:5,asset:'Water Filter (Anways)',item:'Replace',due:dd(36),est:280,actual:'',status:'Pending',extra:6,notes:''},
     {_row:6,asset:'Aircond Service',item:'Service',due:dd(58),est:150,actual:'',status:'Pending',extra:6,notes:'2 units'}]};
   for(const k of Object.keys(db))if(Array.isArray(db[k]))db[k].forEach(r=>r._row=String(r._row));
+  db.Commitments.forEach(r=>{r.paid={[String(y)]:r.months}});
+  {const tnb=db.Commitments.find(r=>r.item==='TNB Electricity');tnb.pay={};if(m>0){tnb.pay[y+'-'+String(m).padStart(2,'0')]={amt:212.4,on:'',receipt:'https://drive.google.com/',by:'Fikri'}}}
   const out=()=>{db.today=iso(new Date());db.syncedAt=Date.now();return JSON.parse(JSON.stringify(db))};
   return {
     getData:out,
@@ -1236,6 +1335,8 @@ const MOCK=(()=>{
     deleteRow:(n,row)=>{db[n]=db[n].filter(r=>r._row!==row);return out()},
     saveBridge:(u,k)=>{db.settings.bridgeUrl=u;db.settings.bridgeKey=k;return out()},
     claimMe:()=>out(),
+    payBill:(row,yy,mm,pay)=>{const b=db.Commitments.find(r=>r._row===row);b.pay={...(b.pay||{}),[yy+'-'+String(mm+1).padStart(2,'0')]:pay};return out()},
+    unpayBill:(row,yy,mm)=>{const b=db.Commitments.find(r=>r._row===row);if(b.pay)delete b.pay[yy+'-'+String(mm+1).padStart(2,'0')];if(b.paid&&b.paid[String(yy)])b.paid[String(yy)][mm]=false;return out()},
     saveRows:(n,objs)=>{objs.forEach(o=>{const r=Math.max(4,...db[n].map(x=>x._row))+1;db[n].push({...o,_row:String(r),months:n==='Commitments'?Array(12).fill(false):undefined})});return out()},
     uploadReceipt:(name,mime,b64)=>'https://drive.google.com/file/demo-'+Date.now(),
     saveList:(k,items)=>{if(k==='taxRelief'){db.settings.lists.taxRelief=items.map(i=>i[0]);db.settings.taxLimits={};items.forEach(i=>db.settings.taxLimits[i[0]]=i[1])}else db.settings.lists[k]=items;return out()},
