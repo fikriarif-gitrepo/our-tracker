@@ -23,7 +23,7 @@ window.FIREBASE_CONFIG = {
     storageBucket: "our-tracker-7afb6.firebasestorage.app",
     messagingSenderId: "688441618752",
     appId: "1:688441618752:web:aeb2b01a2ff40b821b0aa5"
-  };
+  };;
 /* ======================================================================== */
 window.TRACKER_DEMO = /^PASTE/.test(String(window.FIREBASE_CONFIG.apiKey)) || /[?&]demo\b/.test(location.search);
 </script>
@@ -438,11 +438,13 @@ window.addEventListener('online',renderSync);window.addEventListener('offline',r
 
 /* ---------- screens shown before data loads ---------- */
 const loadingHtml=t=>`<div class="loading"><div><div class="spin"></div>${h(t)}</div></div>`;
+const inAppBrowser=()=>/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Telegram|MicroMessenger|; wv\)/i.test(navigator.userAgent||'');
 function showLogin(){
   document.body.classList.add('out'); if(sheetOpen) closeSheet();
   $('#main').innerHTML=`<div class="login"><div class="card"><div style="font-size:48px">🏡</div>
     <div style="font-size:21px;font-weight:800;letter-spacing:-.3px;margin:6px 0 4px">Our Daily Tracker</div>
     <p class="hint" style="font-size:14px;margin:0 0 20px">Sign in with the Google account that was added to the tracker.</p>
+    ${inAppBrowser()?`<div class="demo" style="text-align:left;margin-bottom:14px">⚠️ You're in an app's built-in browser (e.g. WhatsApp). Google sign-in doesn't work here. Long-press the link ▸ <b>Open in Safari</b> (iPhone) or <b>Open in Chrome</b> (Android).</div>`:''}
     <button class="gbtn" data-act="login"><span class="g">G</span> Sign in with Google</button>
     <p class="hint" style="margin-top:18px">🔒 Only the two of you can open this data.</p></div></div>`;
   renderChrome();
@@ -1133,7 +1135,18 @@ const ACT={
   setme:d=>{ME=d.v;store.set('me',ME);closeSheet();render();if(!isDemo)FBAPI.claimMe(d.v).catch(()=>{})},
   settings:()=>openSettings(),
   refresh:()=>{closeSheet();if(!isDemo)return toast('🔄 Live sync is on – changes appear automatically');refresh().then(()=>toast('🔄 Up to date'))},
-  login:()=>FB.login().catch(e=>toast('⚠️ '+(e.code==='auth/unauthorized-domain'?'Add this website in Firebase ▸ Authentication ▸ Settings ▸ Authorized domains':e.code==='auth/popup-closed-by-user'?'Sign-in cancelled':(e.message||e)))),
+  login:()=>FB.login().catch(e=>{
+    const c=e&&e.code||'';
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request') return toast('Sign-in cancelled');
+    if(c==='auth/unauthorized-domain') return toast('⚠️ Add this website in Firebase ▸ Authentication ▸ Settings ▸ Authorized domains');
+    openSheet(`<h3>Sign-in was blocked</h3>
+      ${c==='auth/popup-blocked'?`<p>The Google sign-in window was blocked.</p>
+      <p><b>iPhone:</b> Settings ▸ Apps ▸ Safari ▸ turn off <b>Block Pop-ups</b>, then come back and tap Sign in again.<br><b>Android:</b> tap ⋮ ▸ Settings ▸ Site settings ▸ Pop-ups ▸ Allow.</p>`
+      :`<p>This browser can't complete Google sign-in${inAppBrowser()?' (it looks like the browser inside WhatsApp / another app)':''}.</p>
+      <p>Open the link in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android) and sign in there. In WhatsApp: long-press the link ▸ <b>Open in Safari</b>.</p>`}
+      <p class="hint">Details: ${h(c||e.message||e)}</p>
+      <div class="actions"><button class="btn" data-act="close">OK</button></div>`);
+  }),
   logout:()=>{if(sheetOpen)closeSheet();if(isDemo)return toast('Demo mode – nothing to sign out of');FB.logout()},
   account:()=>openAccount(), bridge:()=>openBridge(), importsheet:()=>openImport(), importgo:()=>importGo(),
   bridgetest:async()=>{const u=$('#br_url').value.trim(),k=$('#br_key').value.trim(),m=$('#br_msg');m.textContent='Testing…';
@@ -1256,8 +1269,8 @@ if(!window.TRACKER_DEMO){
     window.FB={auth,db,A,F,
       col:n=>F.collection(db,'households','main',n),
       settingsRef:()=>F.doc(db,'households','main','meta','settings'),
-      login:async()=>{try{await A.signInWithPopup(auth,provider)}
-        catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code))return A.signInWithRedirect(auth,provider);throw e}},
+      // Pop-up only: the redirect fallback fails in Safari / in-app browsers ("missing initial state").
+      login:()=>A.signInWithPopup(auth,provider),
       logout:()=>A.signOut(auth),
       ts:()=>F.serverTimestamp(),
       email:()=>auth.currentUser?auth.currentUser.email:''};
