@@ -179,7 +179,7 @@ var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 
 /** STEP 1 – paste the whole JSON key file between the backticks, run this once, then delete it again. */
 function saveServiceAccount() {
-  var json = ``;   // ← paste the contents of the downloaded .json key file here
+  var json = String.raw``;   // ← paste the .json key between the two backticks (keep String.raw in front)
   if (!json.trim()) throw new Error('Paste the service-account JSON between the backticks first.');
   var sa = JSON.parse(json);
   if (!sa.client_email || !sa.private_key || !sa.project_id) throw new Error('This does not look like a service-account key.');

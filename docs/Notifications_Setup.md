@@ -38,10 +38,10 @@ This lets the bridge read your due bills and send notifications. **Treat this fi
 3. On the `var WIFE_EMAIL = …` line, put her Gmail back in.
 4. **Save the key into the bridge:**
    - Open the downloaded `.json` file in Notepad and copy everything (Ctrl+A, Ctrl+C).
-   - In Apps Script, press **Ctrl+F**, search for `var json = `` ``, and paste the key **between the two backticks**.
+   - In Apps Script, press **Ctrl+F**, search for `var json = String.raw`, and paste the key **between the two backticks** that follow it. Keep the words `String.raw` in front: they stop the key's `\n` characters from being changed.
    - Click 💾 **Save**. In the function dropdown, choose **`saveServiceAccount`** and click ▶ **Run**. Approve any permission prompt (Advanced ▸ Go to … ▸ Allow).
    - The log says **"✅ Key saved"**.
-   - Now **delete the pasted key** again, so the line is back to ``var json = ``;`` and click 💾 **Save**. The key stays stored privately inside the script.
+   - Now **delete the pasted key** again, so the line is back to ``var json = String.raw``;`` and click 💾 **Save**. The key stays stored privately inside the script.
    - Delete the downloaded `.json` file from your laptop (and empty the Recycle Bin).
 5. Choose **`setupNotifications`** in the dropdown and click ▶ **Run**. Allow the new permissions if asked: it needs "connect to an external service" and "run when you're not present". The log says **"✅ Notifications ready"**.
 6. **Publish the update:** click **Deploy ▸ Manage deployments** ▸ ✏️ (Edit) ▸ **Version: New version** ▸ **Deploy**. Use *Manage deployments*, not *New deployment*, so the link and key stay the same.
@@ -77,5 +77,6 @@ Your wife does steps 1–5 on her phone. When both are on, the Notifications scr
 | "Not supported" | Update iPhone to iOS 16.4 or newer. |
 | Turn on fails with a key error | Re-copy the web-push key (Part A, step 5). It must start with B. |
 | Test says "Notifications are not set up yet" | Run `setupNotifications` again (Part C, step 5) and redeploy a new version. |
+| `saveServiceAccount` says "Bad control character in string literal" | `String.raw` is missing in front of the backtick. The line must read ``var json = String.raw`{…}`;`` |
 | `setupNotifications` says "Google refused the service-account key" | Repeat Part B and Part C step 4 with a fresh key. |
 | Test sent but nothing arrives | Check Focus or Do Not Disturb. Then Turn off ▸ Turn on again. |
