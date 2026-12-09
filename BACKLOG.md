@@ -25,13 +25,10 @@ Add a pattern once (e.g. "4 on, 2 off", "every weekday") and fill the calendar f
 ### 6. Plans in the iPhone Calendar
 Bridge publishes a private calendar (iCal) link to subscribe to once per phone: plans, bill due dates, renewals.
 
-### 7. Malaysian public & school holidays on the calendar
-Light background on those days.
-
-### 8. Read receipts automatically
+### 7. Read receipts automatically
 Drive text recognition reads total and date from an uploaded receipt and fills the amount.
 
-### 9. Mileage-based service reminders
+### 8. Mileage-based service reminders
 Log the odometer now and then; warn "service due in ~500 km".
 
 ### Small touches

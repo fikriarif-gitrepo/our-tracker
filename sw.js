@@ -5,7 +5,7 @@
    - Shows push notifications (reminders / partner alerts) and opens the right tab when tapped. */
 importScripts('version.js');
 const CACHE = 'our-tracker-' + (self.APP_VERSION || 'dev');
-const CORE = ['./', './index.html', './styles.css', './app.js', './firebase.js', './config.js', './version.js',
+const CORE = ['./', './index.html', './styles.css', './app.js', './holidays.js', './firebase.js', './config.js', './version.js',
               './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

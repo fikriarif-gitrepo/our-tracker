@@ -21,7 +21,7 @@ const store={get(k){try{return localStorage.getItem('tracker_'+k)}catch(e){retur
 const ICON={Work:'💼','Off Day':'😴',Vacation:'✈️',Plan:'📌',Appointment:'🩺',Family:'👨‍👩‍👧',
   Food:'🍛',Drinks:'🧋',Groceries:'🛒',Petrol:'⛽','Toll / Parking':'🅿️',Shopping:'🛍️',Entertainment:'🎬',Health:'💊',Gifts:'🎁',
   Utilities:'💡','Car Loan':'🚗','Motorcycle Loan':'🏍️',House:'🏠',Insurance:'🛡️','Internet / Phone':'📶',Subscription:'📺','Groceries (monthly)':'🛒',Savings:'🐷',
-  Service:'🔧','Road Tax':'📄',Repair:'🛠️',Tyres:'🛞',Battery:'🔋',Replace:'💧',Refill:'🔁',
+  Service:'🔧','Road Tax':'📄',Bills:'💳','Vehicle upkeep':'🚗','Home upkeep':'🏠',Repair:'🛠️',Tyres:'🛞',Battery:'🔋',Replace:'💧',Refill:'🔁',
   Car:'🚗',Motorcycle:'🏍️','Water Filter (Anways)':'💧','Aircond Service':'❄️','Gas Cylinder':'🔥',
   'Rice & Grains':'🍚','Dry Goods':'🥫',Fresh:'🥬',Frozen:'🧊',Snacks:'🍪',Toiletries:'🧴',Cleaning:'🧽','Baby / Kids':'🍼'};
 const ic=(k,d='🧾')=>ICON[k]||d;
@@ -102,7 +102,8 @@ function buildSettings(s){
   const p=s.people&&s.people.length>=2?s.people:DEFAULT_SETTINGS().people, n=p.map(x=>x.name);
   return {names:n,people:p,lists:{...DEFAULT_SETTINGS().lists,...(s.lists||{}),paidBy:[n[0],n[1],'Joint'],who:[n[0],n[1],'Both'],status:['Pending','Done'],months:MONTHS},
     taxLimits:s.taxLimits||{},bridgeUrl:s.bridgeUrl||'',bridgeKey:s.bridgeKey||'',
-    notify:s.notify||{},devices:s.devices||{},vapidKey:s.vapidKey||''};
+    notify:s.notify||{},devices:s.devices||{},vapidKey:s.vapidKey||'',
+    holStates:Array.isArray(s.holStates)?s.holStates:null,holSchool:s.holSchool!==false};
 }
 function assemble(){
   const d={today:iso(new Date()),settings:buildSettings(RAW.settings||{})};
@@ -194,10 +195,10 @@ const FBAPI={
     const arr=[...((b&&b.paid&&b.paid[y])||Array(12).fill(false))];arr[m]=!!v;
     return FB.F.updateDoc(dref('Commitments',row),{['paid.'+y]:arr,...stamp()})},
   markDone:(n,row,actual,nextDue,nextEst,receipt)=>{const src=(RAW[n]||[]).find(x=>x._row===row)||{};const b=FB.F.writeBatch(FB.db);
-    const up={status:'Done',...stamp()};if(actual!==''&&actual!=null)up.actual=Number(actual);if(receipt)up.receipt=receipt;b.update(dref(n,row),up);
+    const up={status:'Done',doneOn:iso(new Date()),doneBy:ME||'',...stamp()};if(actual!==''&&actual!=null)up.actual=Number(actual);if(receipt)up.receipt=receipt;b.update(dref(n,row),up);
     if(nextDue)b.set(FB.F.doc(FB.col(COLS[n])),{asset:src.asset||'',item:src.item||'',due:nextDue,
       est:nextEst!==''&&nextEst!=null?Number(nextEst):(src.est===''||src.est==null?'':Number(src.est)),actual:'',status:'Pending',
-      extra:n==='Home'?(src.extra??''):'',notes:'',receipt:'',createdAt:FB.ts(),...stamp()});
+      extra:n==='Home'?(src.extra??''):'',notes:'',receipt:'',doneOn:'',doneBy:'',createdAt:FB.ts(),...stamp()});
     return b.commit()},
   saveList:(k,items)=>k==='taxRelief'
     ?FB.F.updateDoc(FB.settingsRef(),{'lists.taxRelief':items.map(i=>i[0]),taxLimits:Object.fromEntries(items.map(i=>[i[0],Number(i[1])||0]))})
@@ -210,6 +211,7 @@ const FBAPI={
   saveDevice:(name,id,dev)=>dev?FB.F.updateDoc(FB.settingsRef(),new FB.F.FieldPath('devices',name,id),dev)
                             :FB.F.updateDoc(FB.settingsRef(),new FB.F.FieldPath('devices',name,id),FB.F.deleteField()),
   saveVapid:(k)=>FB.F.updateDoc(FB.settingsRef(),{vapidKey:k}),
+  saveHol:(states,school)=>FB.F.updateDoc(FB.settingsRef(),{holStates:states,holSchool:!!school}),
   claimMe:(name)=>{const p=JSON.parse(JSON.stringify(RAW.settings.people||[]));const i=p.findIndex(x=>x.name===name);
     if(i>=0&&!p[i].email&&USER){p[i].email=String(USER.email).toLowerCase();return FB.F.updateDoc(FB.settingsRef(),{people:p})}return Promise.resolve()},
   // owner = the person uploading (from their Gmail ▸ Names), so it lands in their own Drive sub-folder
@@ -357,6 +359,46 @@ const ym=(y,m)=>y+'-'+pad(m+1);
 const spendIn=(y,m)=>D.Spending.filter(s=>String(s.date).startsWith(ym(y,m)));
 const tYear=()=>parse(D.today).getFullYear(), tMonth=()=>parse(D.today).getMonth();
 
+/* ---------- Malaysian public & school holidays (data in holidays.js) ---------- */
+const HOL_DEF=['Pulau Pinang','Perlis'];
+const holStates=()=>(D&&Array.isArray(D.settings.holStates))?D.settings.holStates:HOL_DEF;
+const holSchool=()=>!(D&&D.settings.holSchool===false);
+let _hol={key:'',map:{}};
+function holMap(){
+  const H=window.MY_HOLIDAYS; if(!H) return {};
+  const st=holStates(), key=st.join('|')+'#'+holSchool(); if(_hol.key===key) return _hol.map;
+  const map={}, add=(d,kind,name,states)=>{const on=states.filter(x=>st.includes(x));if(!on.length)return;
+    const e=(map[d]=map[d]||{pub:[],sch:[]}), f=e[kind].find(x=>x.name===name);
+    if(f) on.forEach(x=>{if(!f.states.includes(x))f.states.push(x)}); else e[kind].push({name,states:[...on]})};
+  H.PUBLIC.forEach(([d,n,s])=>add(d,'pub',n,s));
+  if(holSchool()) H.SCHOOL.forEach(([a,b,n,s])=>{for(let d=a;d<=b;d=addDays(d,1))add(d,'sch',n,s)});
+  _hol={key,map}; return map;
+}
+const holOn=d=>holMap()[d]||{pub:[],sch:[]};
+const holWhere=x=>{const st=holStates();return st.length>1&&x.states.length<st.length?x.states.join(', '):''};
+const holLabel=x=>{const w=holWhere(x);return x.name+(w?' ('+w+')':'')};
+
+/* ---------- bills paid and finished car/home items also count as spending ---------- */
+function billSpendDate(b,y,m){const dim=new Date(y,m+1,0).getDate();return ymKey(y,m)+'-'+pad(Math.min(Math.max(1,num(b.dueDay)||1),dim))}
+function extraSpend(){
+  const out=[];
+  D.Commitments.forEach(b=>{
+    const keys=new Set(Object.keys(b.pay||{}).filter(k=>b.pay[k]&&/^\d{4}-\d{2}$/.test(k)));
+    Object.entries(b.paid||{}).forEach(([yy,arr])=>Object.entries(arr||{}).forEach(([mi,v])=>{if(v)keys.add(ymKey(+yy,+mi))}));
+    if(!b.paid&&!b.pay&&Array.isArray(b.months)) b.months.forEach((v,mi)=>{if(v)keys.add(ymKey(tYear(),mi))});
+    keys.forEach(k=>{const y=+k.slice(0,4),m=+k.slice(5,7)-1,p=billPay(b,y,m);if(!p)return;const amt=billAmt(b,y,m);if(!amt)return;
+      out.push({_src:'bill',_row:b._row,_y:y,_m:m,date:p.on||billSpendDate(b,y,m),amount:amt,category:b.category||'Bills',
+        desc:b.item+(billFreq(b)==='Monthly'?'':' · '+MONTHS[m]),paidBy:p.by||b.paidBy||'',receipt:p.receipt||''})});
+  });
+  dueItems().filter(r=>r.status==='Done').forEach(r=>{
+    const amt=r.actual!==''&&r.actual!=null?num(r.actual):num(r.est), date=r.doneOn||r.due; if(!amt||!date) return;
+    out.push({_src:'due',_type:r._type,_row:r._row,date,amount:amt,category:r._type==='Home'?'Home upkeep':'Vehicle upkeep',
+      desc:`${r.asset} · ${r.item}`,paidBy:r.doneBy||'',receipt:r.receipt||''})});
+  return out;
+}
+const allSpend=()=>[...D.Spending,...extraSpend()];
+const spendAll=(y,m)=>{const p=ym(y,m);return allSpend().filter(s=>String(s.date).startsWith(p))};
+
 /* ===================================================================== views */
 function vHome(){
   const t=D.today, hr=new Date().getHours(), n=names();
@@ -365,13 +407,13 @@ function vHome(){
   const bills=billsDue(y,m), bTotal=bills.reduce((a,b)=>a+billAmt(b,y,m),0);
   const bPaid=bills.filter(b=>billPaid(b,y,m)).reduce((a,b)=>a+billAmt(b,y,m),0);
   const pct=bTotal?Math.round(bPaid/bTotal*100):(bills.length?0:100);
-  const spT=spendIn(y,m).reduce((a,s)=>a+num(s.amount),0);
-  const pm=m?m-1:11, py=m?y:y-1, spPrev=spendIn(py,pm).reduce((a,s)=>a+num(s.amount),0);
+  const spT=spendAll(y,m).reduce((a,s)=>a+num(s.amount),0);
+  const pm=m?m-1:11, py=m?y:y-1, spPrev=spendAll(py,pm).reduce((a,s)=>a+num(s.amount),0);
   // week strip
   const ws=(()=>{const d=parse(t);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)})();
   const sel=S.homeDay||t, days=[...Array(7)].map((_,i)=>addDays(ws,i));
-  const strip=days.map(d=>{const a=plansOn(d,n[0]).length,b=plansOn(d,n[1]).length,dw=DOW[(parse(d).getDay()+6)%7];
-    return `<button class="wd ${d===sel?'on':''} ${d===t?'today':''}" data-act="hday" data-d="${d}" aria-label="${nice(d)}"><span class="dw">${dw[0]}</span><b>${parse(d).getDate()}</b><span class="dots">${a?'<i class="p1"></i>':''}${b?'<i class="p2"></i>':''}</span></button>`}).join('');
+  const strip=days.map(d=>{const a=plansOn(d,n[0]).length,b=plansOn(d,n[1]).length,dw=DOW[(parse(d).getDay()+6)%7],ho=holOn(d);
+    return `<button class="wd ${d===sel?'on':''} ${d===t?'today':''} ${ho.pub.length?'hol':''} ${ho.sch.length?'sch':''}" data-act="hday" data-d="${d}" aria-label="${nice(d)}${ho.pub.length?' – '+h(ho.pub[0].name):''}"><span class="dw">${dw[0]}</span><b>${parse(d).getDate()}</b><span class="dots">${a?'<i class="p1"></i>':''}${b?'<i class="p2"></i>':''}</span></button>`}).join('');
   const dayList=nm=>{const p=plansOn(sel,nm);return p.length?p.map(e=>`<div class="pl" data-act="edit" data-type="Planner" data-row="${e._row}">${ic(e.type,'📌')} ${h(e.title)}</div>`).join(''):'<div class="pl free">Free</div>'};
   // needs attention
   const items=[], dom=parse(t).getDate();
@@ -384,7 +426,7 @@ function vHome(){
   items.sort((a,b)=>a.k-b.k);
   const shown=S.attAll?items:items.slice(0,5);
   // last 7 days spending
-  const last7=[...Array(7)].map((_,i)=>{const d=addDays(t,i-6);return{d,v:D.Spending.filter(s=>s.date===d).reduce((a,s)=>a+num(s.amount),0)}});
+  const AS=allSpend(), last7=[...Array(7)].map((_,i)=>{const d=addDays(t,i-6);return{d,v:AS.filter(s=>s.date===d).reduce((a,s)=>a+num(s.amount),0)}});
   const mx=Math.max(1,...last7.map(x=>x.v)), bsel=S.barDay?last7.find(x=>x.d===S.barDay):null, w7=last7.reduce((a,x)=>a+x.v,0);
   const C=2*Math.PI*34;
   return `
@@ -394,7 +436,7 @@ function vHome(){
 
   <div class="card weekcard">
     <div class="week7">${strip}</div>
-    <div class="dphead">${sel===t?'Today':nice(sel)}</div>
+    <div class="dphead">${sel===t?'Today':nice(sel)}${(()=>{const ho=holOn(sel);return ho.pub.map(x=>` · <span class="red">🇲🇾 ${h(holLabel(x))}</span>`).join('')+(ho.sch.length&&!ho.pub.length?' · 🎒 School holiday':'')})()}</div>
     <div class="daypanel"><div class="dp p1"><div class="dpn">${h(n[0])}</div>${dayList(n[0])}</div><div class="dp p2"><div class="dpn">${h(n[1])}</div>${dayList(n[1])}</div></div>
     <button class="linkbtn" data-act="addplan" data-d="${sel}">+ Add plan</button>
   </div>
@@ -429,13 +471,16 @@ function vCalendar(){
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const s=iso(d);
     if(i===35&&d.getMonth()!==m)break;
-    const ev=plansOn(s,who), dd=due.filter(r=>r.due===s), bd=d.getMonth()===m?bills.filter(b=>num(b.dueDay)===d.getDate()&&billDue(b,y,m)&&!billPaid(b,y,m)):[];
-    cells+=`<div class="day ${d.getMonth()!==m?'out':''} ${s===sel?'sel':''} ${s===D.today?'today':''}" data-act="day" data-d="${s}">
+    const ev=plansOn(s,who), ho=holOn(s), lim=ho.pub.length?2:3, dd=due.filter(r=>r.due===s), bd=d.getMonth()===m?bills.filter(b=>num(b.dueDay)===d.getDate()&&billDue(b,y,m)&&!billPaid(b,y,m)):[];
+    cells+=`<div class="day ${d.getMonth()!==m?'out':''} ${s===sel?'sel':''} ${s===D.today?'today':''} ${ho.pub.length?'hol':''} ${ho.sch.length?'sch':''}" data-act="day" data-d="${s}">
       <div class="n"><span>${d.getDate()}</span><span class="mk">${dd.length?'🔧':''}${bd.length?'💳':''}</span></div>
-      ${ev.slice(0,3).map(e=>`<span class="ev ${whoCls(e.who)}">${h(e.title)}</span>`).join('')}${ev.length>3?`<span class="more">+${ev.length-3} more</span>`:''}</div>`;
+      ${ho.pub.length?`<span class="ev hol">${h(ho.pub[0].name)}</span>`:''}${ev.slice(0,lim).map(e=>`<span class="ev ${whoCls(e.who)}">${h(e.title)}</span>`).join('')}${ev.length>lim?`<span class="more">+${ev.length-lim} more</span>`:''}</div>`;
   }
   const dayEv=plansOn(sel,who), dayDue=due.filter(r=>r.due===sel), selD=parse(sel);
   const dayBills=bills.filter(b=>num(b.dueDay)===selD.getDate()&&billDue(b,selD.getFullYear(),selD.getMonth()));
+  const dayHol=holOn(sel), holRows=[...dayHol.pub.map(x=>['🇲🇾',x,'Public holiday']),...dayHol.sch.map(x=>['🎒',x,'School holiday'])]
+    .map(([e,x,k])=>`<div class="row"><div class="emo">${e}</div><div class="main"><div class="t">${h(x.name)}</div><div class="m">${k}${holWhere(x)?' · '+h(holWhere(x)):''}</div></div></div>`).join('');
+  const H=window.MY_HOLIDAYS, noHol=H&&!H.YEARS.includes(y);
   return `
   <div class="monthnav"><button class="nav" data-act="cal" data-d="-1">‹</button><b>${MONTHS_L[m]} ${y}</b><button class="nav" data-act="cal" data-d="1">›</button></div>
   <div class="scroller">
@@ -445,10 +490,11 @@ function vCalendar(){
     <button class="pill" data-act="caltoday">Today</button>
   </div>
   <div class="cal">${DOW.map(d=>`<div class="dow">${d}</div>`).join('')}${cells}</div>
-  <div class="legend" style="margin:10px 4px 0"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])}</span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])}</span><span><i class="sw" style="background:var(--both)"></i>Both</span><span>🔧 due item</span><span>💳 bill due</span></div>
+  <div class="legend" style="margin:10px 4px 0"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])}</span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])}</span><span><i class="sw" style="background:var(--both)"></i>Both</span><span>🔧 due item</span><span>💳 bill due</span><span><i class="sw" style="background:#F6C9C9"></i>Public holiday</span>${holSchool()?'<span><i class="sw" style="background:#FBE6B0"></i>School holiday</span>':''}</div>
+  <div class="hint" style="margin:6px 4px 0">${noHol?`Holiday dates for ${y} aren’t in the app yet.`:`Holidays for ${h(holStates().join(' & ')||'no state')} · change in ⚙️ Settings ▸ Holidays`}</div>
   <h2>${nice(sel)} <button data-act="add" data-type="Planner">+ Add plan</button></h2>
-  ${dayEv.length||dayDue.length||dayBills.length?`<div class="list">
-    ${dayEv.map(e=>`<div class="row"><div class="emo">${ic(e.type,'📌')}</div><div class="main" data-act="edit" data-type="Planner" data-row="${e._row}">
+  ${dayEv.length||dayDue.length||dayBills.length||holRows?`<div class="list">
+    ${holRows}${dayEv.map(e=>`<div class="row"><div class="emo">${ic(e.type,'📌')}</div><div class="main" data-act="edit" data-type="Planner" data-row="${e._row}">
       <div class="t">${h(e.title)}</div><div class="m">${h(e.type||'')}${e.end&&e.end!==e.start?` · ${nice(e.start)} → ${nice(e.end)}`:''}${e.notes?' · '+h(e.notes):''}</div></div><span class="chip ${whoCls(e.who)}">${h(e.who)}</span></div>`).join('')}
     ${dayDue.map(dueRow).join('')}
     ${dayBills.map(b=>billRow(b,selD.getMonth(),selD.getFullYear())).join('')}
@@ -529,30 +575,30 @@ function openPay(b,y,m){
    <p class="hint" style="margin-top:-8px">${MONTHS_L[m]} ${y}${b.dueDay?' · due '+ordinal(b.dueDay):''} · ${freqLabel(b)}</p>
    <div class="f"><label>Amount paid</label><div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="pay_amt" value="${def}"></div>
      ${num(b.amount)?`<div class="hint">Usual amount: ${rm(b.amount)}. Change it if this month's bill is different (e.g. TNB).</div>`:''}</div>
-   <div class="f"><label>Paid on</label><input type="date" id="pay_on" value="${h((p&&p.on)||D.today)}"></div>
+   <div class="f"><label>Paid on</label><input type="date" id="pay_on" value="${h((p&&p.on)||D.today)}"><div class="hint">Shows in Money ▸ Spending on this date.</div></div>
    <div class="f"><label>Receipt / transfer slip (optional)</label><div id="att_receipt">${attachHtml('receipt')}</div><input type="file" id="file_receipt" accept="image/*,application/pdf" style="display:none" onchange="pickFile('receipt',this)"></div>
    <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn ok" data-act="payyes">${p?'Save':'✓ Mark paid'}</button></div>
    ${p?'<div class="actions"><button class="btn danger" data-act="unpay">↩︎ Mark as not paid</button></div>':''}`);
 }
 function vSpend(){
-  const {y,m}=S.sp, all=spendIn(y,m), n=names();
+  const {y,m}=S.sp, all=spendAll(y,m), n=names();
   const list=S.spCat?all.filter(s=>(s.category||'Other')===S.spCat):all;
-  const tot=all.reduce((a,s)=>a+num(s.amount),0);
+  const tot=all.reduce((a,s)=>a+num(s.amount),0), billTot=all.filter(s=>s._src).reduce((a,s)=>a+num(s.amount),0);
   const byCat={};all.forEach(s=>{const c=s.category||'Other';byCat[c]=(byCat[c]||0)+num(s.amount)});
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]), mx=cats.length?cats[0][1]:1;
   const by=w=>all.filter(s=>w==='Joint'?(s.paidBy!==n[0]&&s.paidBy!==n[1]):s.paidBy===w).reduce((a,s)=>a+num(s.amount),0);
   const a1=by(n[0]),a2=by(n[1]),a3=by('Joint');
   const groups={};[...list].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b._ts||0)-(a._ts||0)).forEach(s=>(groups[s.date]=groups[s.date]||[]).push(s));
   return `<div class="monthnav"><button class="nav" data-act="spm" data-d="-1">‹</button><b>${MONTHS_L[m]} ${y}</b><button class="nav" data-act="spm" data-d="1">›</button></div>
-  <div class="card"><div class="stat"><div class="lbl">Total spent outside</div><div class="val">${rm(tot)}</div></div>
+  <div class="card"><div class="stat"><div class="lbl">Total spent</div><div class="val">${rm(tot)}</div>${billTot?`<div class="note" style="margin-top:4px">Includes ${rm(billTot)} bills &amp; car/home upkeep · daily spending ${rm(tot-billTot)}</div>`:''}</div>
     ${tot?`<div class="split"><i class="p1" style="width:${a1/tot*100}%"></i><i class="p2" style="width:${a2/tot*100}%"></i><i class="both" style="width:${a3/tot*100}%"></i></div>
     <div class="legend"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])} <b>${rm(a1)}</b></span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])} <b>${rm(a2)}</b></span><span><i class="sw" style="background:var(--both)"></i>Joint <b>${rm(a3)}</b></span></div>`:''}
     ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>`).join('')}</div>`:''}
   </div>
   <h2>${S.spCat?`${ic(S.spCat)} ${h(S.spCat)} <button data-act="spcat" data-c="">Show all ✕</button>`:`Transactions <span style="display:flex;gap:14px"><button data-act="bulkspend">+ Add several</button><button data-act="add" data-type="Spending">+ Add</button></span>`}</h2>
   ${Object.keys(groups).length?Object.entries(groups).map(([d,rows])=>`<div class="dategrp">${nice(d)} · ${rm(rows.reduce((a,s)=>a+num(s.amount),0))}</div><div class="list">${rows.map(s=>`
-    <div class="row" data-act="edit" data-type="Spending" data-row="${s._row}" style="cursor:pointer"><div class="emo">${ic(s.category)}</div><div class="main"><div class="t">${h(s.desc||s.category||'Spending')}</div>
-    <div class="m">${h(s.category||'')}${s.payment?' · '+h(s.payment):''}${s.tax?' · <span class="chip ok">🧾 Tax</span>':''}${rcLink(s.receipt)}</div></div><div style="text-align:right"><div class="amt">${rm(s.amount)}</div>${s.paidBy?`<span class="chip ${whoCls(s.paidBy)}">${h(s.paidBy)}</span>`:''}</div></div>`).join('')}</div>`).join('')
+    <div class="row" ${s._src==='bill'?`data-act="bill" data-row="${s._row}" data-m="${s._m}" data-y="${s._y}"`:s._src==='due'?`data-act="edit" data-type="${s._type}" data-row="${s._row}"`:`data-act="edit" data-type="Spending" data-row="${s._row}"`} style="cursor:pointer"><div class="emo">${ic(s.category)}</div><div class="main"><div class="t">${h(s.desc||s.category||'Spending')}</div>
+    <div class="m">${s._src?`<span class="chip src">${s._src==='bill'?'💳 Bill paid':'🔧 Upkeep done'}</span> `:''}${h(s.category||'')}${s.payment?' · '+h(s.payment):''}${s.tax?' · <span class="chip ok">🧾 Tax</span>':''}${rcLink(s.receipt)}</div></div><div style="text-align:right"><div class="amt">${rm(s.amount)}</div>${s.paidBy?`<span class="chip ${whoCls(s.paidBy)}">${h(s.paidBy)}</span>`:''}</div></div>`).join('')}</div>`).join('')
   :'<div class="card empty"><span>🧾</span>No spending recorded this month.</div>'}`;
 }
 
@@ -805,6 +851,8 @@ function collect(){
   if(out.from&&out.end&&out.end<out.from){toast('Last payment month is before the first one');return null}
   for(const f of fields){if(f.req&&(out[f.k]===undefined||String(out[f.k]).trim()===''))return toast('Please fill in: '+f.l),null}
   if(out.end&&out.start&&out.end<out.start){toast('“Until” date is before the start date');return null}
+  if((FORM.type==='Vehicles'||FORM.type==='Home')&&'status' in out){const rec=FORM.row&&D[FORM.type].find(r=>r._row===FORM.row);
+    if(out.status==='Done'){out.doneOn=(rec&&rec.doneOn)||D.today;out.doneBy=(rec&&rec.doneBy)||ME||''}else{out.doneOn='';out.doneBy=''}}
   if(FORM.type==='Todo'&&'done' in out){const rec=FORM.row&&D.Todo.find(r=>r._row===FORM.row);out.doneOn=out.done?(rec&&rec.doneOn)||D.today:''}
   return out;
 }
@@ -831,7 +879,7 @@ function openDone(type,row){
   if(r.item==='Insurance'||r.item==='Road Tax') next=addMonths(r.due,12);
   else next=addMonths(D.today,num(r.extra)&&type==='Home'?num(r.extra):6);
   openSheet(`<h3>✓ ${h(r.asset)} · ${h(r.item)} done</h3>
-   <div class="f"><label>Actual cost</label><div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="dn_actual" value="${h(r.est)}"></div></div>
+   <div class="f"><label>Actual cost</label><div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="dn_actual" value="${h(r.est)}"></div><div class="hint">Counted in Money ▸ Spending for today.</div></div>
    <div class="f"><label>Receipt (optional)</label><div id="att_receipt">${(FORM={type:type,row:row,kind:'done',vals:{receipt:r.receipt||''},uploading:false},attachHtml('receipt'))}</div><input type="file" id="file_receipt" accept="image/*,application/pdf" style="display:none" onchange="pickFile('receipt',this)"></div>
    <div class="toggle">Schedule the next one<button class="sw2 on" id="dn_sw" data-act="sw"></button></div>
    <div id="dn_next"><div class="f"><label>Next due date</label><input type="date" id="dn_due" value="${next}"></div>
@@ -1047,6 +1095,15 @@ function openWho(){
   openSheet(`<h3>Who's using this phone?</h3><p style="color:var(--muted);margin-top:-6px">Used to pre-fill “Paid by” and “Who”. You can change it any time by tapping your initial at the top.</p>
    <div class="choose">${n.map((x,i)=>`<button data-act="setme" data-v="${h(x)}" style="background:var(--p${i+1}bg)"><span>${i?'👩':'👨'}</span>${h(x)}</button>`).join('')}</div>`);
 }
+function openHol(){
+  const H=window.MY_HOLIDAYS, st=holStates();
+  openSheet(`<h3>🇲🇾 Holidays on the calendar</h3>
+   <p class="hint" style="margin-top:-8px">Public holidays and school holidays differ by state. Pick one or more – this is shared by both of you.</p>
+   <div class="f"><label>States</label><div class="chips" id="hol_st">${(H?H.STATES:HOL_DEF).map(x=>`<button class="${st.includes(x)?'on':''}" data-act="holtog" data-v="${h(x)}">${h(x)}</button>`).join('')}</div></div>
+   <div class="toggle">Show school holidays<button class="sw2 ${holSchool()?'on':''}" id="hol_sch" data-act="ntog"></button></div>
+   <p class="hint">Dates for ${H?H.YEARS.join(' & '):'—'} (from the official JPM & KPM lists). Islamic holidays may move by a day when announced.</p>
+   <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="holsave">Save</button></div>`);
+}
 function openSettings(){
   const n=names();
   openSheet(`<h3>⚙️ Settings</h3>
@@ -1057,6 +1114,7 @@ function openSettings(){
     <div class="row" data-act="bridge" style="cursor:pointer"><div class="emo">📎</div><div class="main"><div class="t">Receipts & import</div><div class="m">${D&&D.settings.bridgeUrl?'✅ Google Drive connected':'Not set up yet'}</div></div><span>›</span></div>
     <div class="row" data-act="importsheet" style="cursor:pointer"><div class="emo">⬇️</div><div class="main"><div class="t">Import from Google Sheet</div><div class="m">One-time copy of your old tracker data</div></div><span>›</span></div>
     <div class="row" data-act="export" style="cursor:pointer"><div class="emo">📤</div><div class="main"><div class="t">Export to Excel</div><div class="m">Download everything as a spreadsheet</div></div><span>›</span></div>
+    <div class="row" data-act="holset" style="cursor:pointer"><div class="emo">🇲🇾</div><div class="main"><div class="t">Holidays on the calendar</div><div class="m">${h(holStates().join(', ')||'Off')}${holSchool()?' · public & school':' · public only'}</div></div><span>›</span></div>
     <div class="row" data-act="names" style="cursor:pointer"><div class="emo">👫</div><div class="main"><div class="t">Names</div><div class="m">${h(n.join(' & '))}</div></div><span>›</span></div>
     ${Object.keys(LIST_LABELS).map(k=>`<div class="row" data-act="editlist" data-k="${k}" style="cursor:pointer"><div class="emo">${{spendCat:'🍔',commitCat:'💳',payment:'💳',plannerType:'📌',vehicles:'🚗',vehicleItem:'🔧',homeItem:'🏠',priority:'❗',taxRelief:'🧾'}[k]}</div><div class="main"><div class="t">${LIST_LABELS[k]}</div><div class="m">${h(L(k).slice(0,4).join(', '))}${L(k).length>4?'…':''}</div></div><span>›</span></div>`).join('')}
     <div class="row" data-act="refresh" style="cursor:pointer"><div class="emo">🔄</div><div class="main"><div class="t">Refresh now</div><div class="m">The app also checks for updates every 20 seconds</div></div></div>
@@ -1137,7 +1195,7 @@ const ACT={
   sw:(d,el)=>{el.classList.toggle('on');$('#dn_next').style.display=el.classList.contains('on')?'':'none'},
   doneyes:d=>{if(FORM&&FORM.uploading)return toast('Please wait – receipt still uploading');
     const row=d.row,type=d.type,a=$('#dn_actual').value,on=$('#dn_sw').classList.contains('on'),nd=on?$('#dn_due').value:'',ne=on?$('#dn_est').value:'',rc=FORM?FORM.vals.receipt:'';closeSheet();
-    write('markDone',[type,row,a,nd,ne,rc],()=>{const r=D[type].find(x=>x._row===row);r.status='Done';r.actual=a;r.receipt=rc;if(nd)D[type].push({...r,_row:'new',due:nd,est:ne,status:'Pending',actual:'',receipt:''})},nd?'✅ Done · next one scheduled':'✅ Marked done');
+    write('markDone',[type,row,a,nd,ne,rc],()=>{const r=D[type].find(x=>x._row===row);r.status='Done';r.actual=a;r.receipt=rc;r.doneOn=D.today;r.doneBy=ME||'';if(nd)D[type].push({...r,_row:'new',due:nd,est:ne,status:'Pending',actual:'',receipt:'',doneOn:'',doneBy:''})},nd?'✅ Done · next one scheduled':'✅ Marked done');
     {const r=D[type].find(x=>x._row===row);if(r)notifyPartner(`${ME} completed`,`${type==='Home'?'🏠':'🚗'} ${r.asset} · ${r.item}${a?' · '+rm(a):''}`,'due')}},
   hday:d=>{S.homeDay=d.d;render()},
   addplan:d=>openForm('Planner',null,{start:d.d}),
@@ -1157,6 +1215,10 @@ const ACT={
     write('saveVapid',[k],()=>{D.settings.vapidKey=k},'✅ Key saved');setTimeout(openNotify,300)},
   setme:d=>{ME=d.v;store.set('me',ME);closeSheet();render();if(!isDemo)FBAPI.claimMe(d.v).catch(()=>{})},
   settings:()=>openSettings(),
+  holset:()=>openHol(),
+  holtog:(d,el)=>el.classList.toggle('on'),
+  holsave:()=>{const st=[...document.querySelectorAll('#hol_st button.on')].map(b=>b.dataset.v),sc=$('#hol_sch').classList.contains('on');
+    closeSheet();write('saveHol',[st,sc],()=>{D.settings.holStates=st;D.settings.holSchool=sc},'✅ Holidays updated')},
   refresh:()=>{closeSheet();if(!isDemo)return toast('🔄 Live sync is on – changes appear automatically');refresh().then(()=>toast('🔄 Up to date'))},
   login:()=>FB.login().catch(e=>{
     const c=e&&e.code||'';
@@ -1265,6 +1327,7 @@ const MOCK=(()=>{
     claimMe:()=>out(),
     saveNotify:(n,pr)=>{db.settings.notify={...(db.settings.notify||{}),[n]:pr};return out()},
     saveDevice:()=>out(),saveVapid:(k)=>{db.settings.vapidKey=k;return out()},
+    saveHol:(st,sc)=>{db.settings.holStates=st;db.settings.holSchool=!!sc;return out()},
     payBill:(row,yy,mm,pay)=>{const b=db.Commitments.find(r=>r._row===row);b.pay={...(b.pay||{}),[yy+'-'+String(mm+1).padStart(2,'0')]:pay};return out()},
     unpayBill:(row,yy,mm)=>{const b=db.Commitments.find(r=>r._row===row);if(b.pay)delete b.pay[yy+'-'+String(mm+1).padStart(2,'0')];if(b.paid&&b.paid[String(yy)])b.paid[String(yy)][mm]=false;return out()},
     saveRows:(n,objs)=>{objs.forEach(o=>{const r=Math.max(4,...db[n].map(x=>x._row))+1;db[n].push({...o,_row:String(r),months:n==='Commitments'?Array(12).fill(false):undefined})});return out()},
@@ -1272,7 +1335,7 @@ const MOCK=(()=>{
     saveList:(k,items)=>{if(k==='taxRelief'){db.settings.lists.taxRelief=items.map(i=>i[0]);db.settings.taxLimits={};items.forEach(i=>db.settings.taxLimits[i[0]]=i[1])}else db.settings.lists[k]=items;return out()},
     saveNames:(a,b)=>{db.settings.names=[a,b];db.settings.lists.paidBy=[a,b,'Joint'];db.settings.lists.who=[a,b,'Both'];return out()},
     toggleBill:(row,mi,v)=>{db.Commitments.find(r=>r._row===row).months[mi]=v;return out()},
-    markDone:(n,row,a,nd,ne,rc)=>{const r=db[n].find(x=>x._row===row);r.status='Done';r.actual=a;if(rc)r.receipt=rc;if(nd){const nr=Math.max(...db[n].map(x=>x._row))+1;db[n].push({...r,_row:String(nr),due:nd,est:ne||r.est,actual:'',status:'Pending',receipt:'',extra:n==='Home'?r.extra:''})}return out()}
+    markDone:(n,row,a,nd,ne,rc)=>{const r=db[n].find(x=>x._row===row);r.status='Done';r.actual=a;r.doneOn=iso(new Date());r.doneBy=ME||'';if(rc)r.receipt=rc;if(nd){const nr=Math.max(...db[n].map(x=>+x._row))+1;db[n].push({...r,_row:String(nr),due:nd,est:ne||r.est,actual:'',status:'Pending',receipt:'',doneOn:'',doneBy:'',extra:n==='Home'?r.extra:''})}return out()}
   };
 })();
 

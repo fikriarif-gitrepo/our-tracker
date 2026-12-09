@@ -255,3 +255,14 @@ body.out nav.tabs,body.out .fab,body.out #sync,body.out #mebtn{display:none}
 .gbtn .g{font-weight:900;font-size:19px;color:#4285F4}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:70;background:#1C2533;color:#fff;padding:10px 10px 10px 16px;border-radius:14px;font-size:14px;font-weight:650;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap}
 .updbar button{background:#F59E0B;color:#1C2533;font-weight:800;padding:7px 12px;border-radius:10px}
+/* holidays on the calendar */
+.day.sch{background:#FFF8E6}
+.day.hol{background:#FDECEC}
+.day.hol .n>span:first-child{color:var(--bad)}
+.day.today.hol .n>span:first-child{color:#fff}
+.ev.hol{background:#F9D7D7;color:var(--bad)}
+.wd.hol:not(.on) b{color:var(--bad)}
+.wd.sch:not(.on){background:#FFF8E6}
+.hcard{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+/* bills & upkeep in spending */
+.chip.src{background:#EEF2F7;color:var(--navy)}

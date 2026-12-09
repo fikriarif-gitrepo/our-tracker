@@ -14,6 +14,7 @@ Live: https://fikriarif-gitrepo.github.io/our-tracker/  ·  Demo with sample dat
 | `version.js` | Version number + date | every release |
 | `app.js` | All app logic and screens | most updates |
 | `styles.css` | Look & feel | design updates |
+| `holidays.js` | Malaysian public & school holidays per state | once a year (add next year) |
 | `firebase.js` | Firebase connection (sign-in, database) | rarely |
 | `sw.js` | Offline support + "new version" banner | rarely |
 | `manifest.webmanifest`, `icon-*.png` | Home-screen app icon | rarely |

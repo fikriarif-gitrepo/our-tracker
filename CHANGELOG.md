@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.0 – 2026-12-09
+- Calendar: Malaysian public holidays (red) and school holidays (light yellow) for 2026 and 2027, with the holiday name on the day. Home week strip shows them too.
+- Settings ▸ Holidays: choose which states to follow (default Pulau Pinang & Perlis) and whether to show school holidays. Holiday data lives in `holidays.js` (add next year's dates there).
+- Money ▸ Spending now includes bills you've paid (on the "Paid on" date) and car/home items marked done (actual cost, on the day it was done). Tagged "Bill paid" / "Upkeep done"; tap to open them. Home "Spent" card and 7-day bars include them as well.
+- Marking a car/home item done now remembers the date and who did it.
+
 ## 5.1.0 – 2026-12-06
 - Phone notifications (iPhone Home Screen app, iOS 16.4+): bill, to-do and renewal reminders at each person's chosen time, plus partner alerts when the other adds something, pays a bill or finishes a task.
 - Settings ▸ Notifications: turn on per phone, send test, choose types, reminder time and days before.

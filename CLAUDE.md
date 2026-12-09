@@ -14,14 +14,14 @@ Live: https://fikriarif-gitrepo.github.io/our-tracker/ (GitHub Pages, **public r
 Real email addresses, the bridge URL or secret key, the Firebase service-account key (.json). `config.js` holds the Firebase web config, which is designed to be public. Never overwrite `config.js`.
 
 ## Files
-- `index.html` – shell. `app.js` – all logic and screens. `styles.css`. `firebase.js` – ES module, exposes `window.FB` (auth, Firestore, messaging). `sw.js` – offline cache, push display, update detection (imports `version.js`).
+- `index.html` – shell. `app.js` – all logic and screens. `styles.css`. `firebase.js` – ES module, exposes `window.FB` (auth, Firestore, messaging). `sw.js` – offline cache, push display, update detection (imports `version.js`). `holidays.js` – Malaysian public & school holidays per state (2026–2027; add each new year from kalendar.ecentral.my).
 - `backend/Bridge.gs` – Apps Script: receipts to Drive (per-person subfolders), old-sheet import, notifications (FCM v1 via service account in Script Properties, hourly `sendReminders` trigger). `backend/firestore.rules` – template; real emails only in the Firebase console.
 - `docs/` – setup guides. `BACKLOG.md` – agreed next work.
 
 ## Data (Firestore, project our-tracker-7afb6)
-`households/main/meta/settings`: people [{name,email}], lists, taxLimits, taxVersion, bridgeUrl/Key, notify[name] {bills,todos,renewals,partner,hour,daysBefore}, devices[name][id] {token}, vapidKey, lastReminder[name].
+`households/main/meta/settings`: people [{name,email}], lists, taxLimits, taxVersion, bridgeUrl/Key, notify[name] {bills,todos,renewals,partner,hour,daysBefore}, devices[name][id] {token}, vapidKey, lastReminder[name], holStates [state names], holSchool.
 Collections under `households/main/`: commitments, spending, planner, vehicles, home, todo (groceries/meals exist but are hidden in the UI).
-Bills: `amount`, `dueDay`, `freq` Monthly|Quarterly|Yearly, `dueMonth`, `from`/`end` "yyyy-mm", payments in `pay["YYYY-MM"] = {amt,on,receipt,by}` (older data: `paid[year][month]`).
+Bills: `amount`, `dueDay`, `freq` Monthly|Quarterly|Yearly, `dueMonth`, `from`/`end` "yyyy-mm", payments in `pay["YYYY-MM"] = {amt,on,receipt,by}` (older data: `paid[year][month]`). Spending view also shows paid bills and Done vehicle/home items (`doneOn`, `doneBy`, `actual`) – computed, not stored in `spending`.
 Dates are "yyyy-mm-dd" strings. Tax reliefs: 25 LHDN categories "Group · Name" (groups Individual, Insurance, Medical, Lifestyle, Child).
 
 ## Gotchas
