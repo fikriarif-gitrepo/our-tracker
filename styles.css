@@ -111,6 +111,7 @@ h2 button{font-size:12px;text-transform:none;letter-spacing:0;color:var(--navy2)
 .catbar .b i{display:block;height:100%;background:var(--navy2);border-radius:99px}
 .catbar .v{font-size:13px;font-weight:700;min-width:78px;text-align:right}
 .catbar.dim{opacity:.4}
+.othsub{margin:-4px 0 4px 130px;font-size:12px;line-height:1.4}
 .split{display:flex;height:12px;border-radius:99px;overflow:hidden;margin:10px 0 6px}
 .split i.p1{background:var(--p1)}.split i.p2{background:var(--p2)}.split i.both{background:var(--both)}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap}

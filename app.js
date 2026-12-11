@@ -586,6 +586,8 @@ function vSpend(){
   const tot=all.reduce((a,s)=>a+num(s.amount),0), billTot=all.filter(s=>s._src).reduce((a,s)=>a+num(s.amount),0);
   const byCat={};all.forEach(s=>{const c=s.category||'Other';byCat[c]=(byCat[c]||0)+num(s.amount)});
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]), mx=cats.length?cats[0][1]:1;
+  const oth={};all.forEach(s=>{if((s.category||'Other')==='Other'){const k=s.other||s.desc||'Not specified';oth[k]=(oth[k]||0)+num(s.amount)}});
+  const othLine=Object.entries(oth).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${h(k)} ${rm(v)}`).join(' · ');
   const by=w=>all.filter(s=>w==='Joint'?(s.paidBy!==n[0]&&s.paidBy!==n[1]):s.paidBy===w).reduce((a,s)=>a+num(s.amount),0);
   const a1=by(n[0]),a2=by(n[1]),a3=by('Joint');
   const groups={};[...list].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b._ts||0)-(a._ts||0)).forEach(s=>(groups[s.date]=groups[s.date]||[]).push(s));
@@ -593,12 +595,12 @@ function vSpend(){
   <div class="card"><div class="stat"><div class="lbl">Total spent</div><div class="val">${rm(tot)}</div>${billTot?`<div class="note" style="margin-top:4px">Includes ${rm(billTot)} bills &amp; car/home upkeep · daily spending ${rm(tot-billTot)}</div>`:''}</div>
     ${tot?`<div class="split"><i class="p1" style="width:${a1/tot*100}%"></i><i class="p2" style="width:${a2/tot*100}%"></i><i class="both" style="width:${a3/tot*100}%"></i></div>
     <div class="legend"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])} <b>${rm(a1)}</b></span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])} <b>${rm(a2)}</b></span><span><i class="sw" style="background:var(--both)"></i>Joint <b>${rm(a3)}</b></span></div>`:''}
-    ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>`).join('')}</div>`:''}
+    ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>${c==='Other'&&othLine?`<div class="note othsub">↳ ${othLine}</div>`:''}`).join('')}</div>`:''}
   </div>
   <h2>${S.spCat?`${ic(S.spCat)} ${h(S.spCat)} <button data-act="spcat" data-c="">Show all ✕</button>`:`Transactions <span style="display:flex;gap:14px"><button data-act="bulkspend">+ Add several</button><button data-act="add" data-type="Spending">+ Add</button></span>`}</h2>
   ${Object.keys(groups).length?Object.entries(groups).map(([d,rows])=>`<div class="dategrp">${nice(d)} · ${rm(rows.reduce((a,s)=>a+num(s.amount),0))}</div><div class="list">${rows.map(s=>`
-    <div class="row" ${s._src==='bill'?`data-act="bill" data-row="${s._row}" data-m="${s._m}" data-y="${s._y}"`:s._src==='due'?`data-act="edit" data-type="${s._type}" data-row="${s._row}"`:`data-act="edit" data-type="Spending" data-row="${s._row}"`} style="cursor:pointer"><div class="emo">${ic(s.category)}</div><div class="main"><div class="t">${h(s.desc||s.category||'Spending')}</div>
-    <div class="m">${s._src?`<span class="chip src">${s._src==='bill'?'💳 Bill paid':'🔧 Upkeep done'}</span> `:''}${h(s.category||'')}${s.payment?' · '+h(s.payment):''}${s.tax?' · <span class="chip ok">🧾 Tax</span>':''}${rcLink(s.receipt)}</div></div><div style="text-align:right"><div class="amt">${rm(s.amount)}</div>${s.paidBy?`<span class="chip ${whoCls(s.paidBy)}">${h(s.paidBy)}</span>`:''}</div></div>`).join('')}</div>`).join('')
+    <div class="row" ${s._src==='bill'?`data-act="bill" data-row="${s._row}" data-m="${s._m}" data-y="${s._y}"`:s._src==='due'?`data-act="edit" data-type="${s._type}" data-row="${s._row}"`:`data-act="edit" data-type="Spending" data-row="${s._row}"`} style="cursor:pointer"><div class="emo">${ic(s.category)}</div><div class="main"><div class="t">${h(s.desc||s.other||s.category||'Spending')}</div>
+    <div class="m">${s._src?`<span class="chip src">${s._src==='bill'?'💳 Bill paid':'🔧 Upkeep done'}</span> `:''}${h(s.category||'')}${s.category==='Other'&&s.other?': '+h(s.other):''}${s.payment?' · '+h(s.payment):''}${s.tax?' · <span class="chip ok">🧾 Tax</span>':''}${rcLink(s.receipt)}</div></div><div style="text-align:right"><div class="amt">${rm(s.amount)}</div>${s.paidBy?`<span class="chip ${whoCls(s.paidBy)}">${h(s.paidBy)}</span>`:''}</div></div>`).join('')}</div>`).join('')
   :'<div class="card empty"><span>🧾</span>No spending recorded this month.</div>'}`;
 }
 
@@ -718,6 +720,7 @@ function vDue(){
 const FORMS={
  Spending:{title:'🍔 Spending',fields:[
   {k:'amount',l:'Amount',t:'money',req:1},{k:'category',l:'Category',t:'chips',list:'spendCat',def:'Food'},
+  {k:'other',l:'What kind of “Other”?',t:'text',ph:'e.g. Haircut, Donation, Parking fine',showIf:'category=Other'},
   {k:'desc',l:'Description',t:'text',ph:'e.g. Lunch at mamak'},{k:'date',l:'Date',t:'date',req:1,def:()=>D.today},
   {k:'paidBy',l:'Paid by',t:'chips',list:'paidBy',def:()=>ME},{k:'payment',l:'Payment',t:'chips',list:'payment'},
   {k:'receipt',l:'Receipt',t:'file'},
@@ -850,6 +853,7 @@ function collect(){
   for(const f of fields){if(f.t==='month'&&out[f.k]&&!/^\d{4}-\d{2}$/.test(out[f.k]))return toast(f.l.split(' (')[0]+': use the format yyyy-mm, e.g. 2029-03'),null}
   if(out.from&&out.end&&out.end<out.from){toast('Last payment month is before the first one');return null}
   for(const f of fields){if(f.req&&(out[f.k]===undefined||String(out[f.k]).trim()===''))return toast('Please fill in: '+f.l),null}
+  if(FORM.type==='Spending'&&out.category==='Other'&&!out.other){toast('Please say what this “Other” is, e.g. Haircut');return null}
   if(out.end&&out.start&&out.end<out.start){toast('“Until” date is before the start date');return null}
   if((FORM.type==='Vehicles'||FORM.type==='Home')&&'status' in out){const rec=FORM.row&&D[FORM.type].find(r=>r._row===FORM.row);
     if(out.status==='Done'){out.doneOn=(rec&&rec.doneOn)||D.today;out.doneBy=(rec&&rec.doneBy)||ME||''}else{out.doneOn='';out.doneBy=''}}
@@ -1025,7 +1029,7 @@ function notifyPartner(title,body,tab){
   if(!other||!Object.keys((D.settings.devices||{})[other]||{}).length) return;   // partner has no phone registered
   bridge({action:'notify',from:FB.email(),fromName:ME,title,body,tab}).catch(e=>console.warn('notify',e));
 }
-const ENTRY_LABEL={Spending:s=>`🍔 ${s.desc||s.category||'Spending'} · ${rm(s.amount)}`,Todo:x=>`✅ ${x.task}${x.who&&x.who!==ME?' (for '+x.who+')':''}`,
+const ENTRY_LABEL={Spending:s=>`🍔 ${s.desc||s.other||s.category||'Spending'} · ${rm(s.amount)}`,Todo:x=>`✅ ${x.task}${x.who&&x.who!==ME?' (for '+x.who+')':''}`,
   Planner:x=>`📌 ${x.title} · ${nice(x.start)}${x.end&&x.end!==x.start?' – '+nice(x.end):''}`,Commitments:b=>`💳 ${b.item} · ${rm(b.amount)}`,
   Vehicles:r=>`🚗 ${r.asset} · ${r.item} due ${nice(r.due)}`,Home:r=>`🏠 ${r.asset} · ${r.item} due ${nice(r.due)}`};
 const TYPE_TAB={Spending:'money',Commitments:'money',Todo:'todo',Planner:'calendar',Vehicles:'due',Home:'due'};
@@ -1284,7 +1288,9 @@ const MOCK=(()=>{
     {_row:9,date:t,category:'Shopping',desc:'Household bits',amount:45.9,paidBy:'Wife',payment:'eWallet'},
     {_row:10,date:dd(-1),category:'Shopping',desc:'Laptop for work',amount:2899,paidBy:'Wife',payment:'Credit Card',tax:'Lifestyle (books, gadgets, internet, courses)',claimBy:'Wife',receipt:'https://drive.google.com/'},
     {_row:11,date:dd(-2),category:'Health',desc:'Dental scaling',amount:180,paidBy:'Fikri',payment:'Debit Card',tax:'Medical (self/spouse/child, incl. dental, check-up)',claimBy:'Fikri'},
-    {_row:12,date:dd(-3),category:'Entertainment',desc:'Gym membership',amount:150,paidBy:'Fikri',payment:'Online Transfer',tax:'Lifestyle – sports & gym',claimBy:'Fikri',receipt:'https://drive.google.com/'}].filter(s=>s.date.startsWith(ym(y,m))),
+    {_row:12,date:dd(-3),category:'Entertainment',desc:'Gym membership',amount:150,paidBy:'Fikri',payment:'Online Transfer',tax:'Lifestyle – sports & gym',claimBy:'Fikri',receipt:'https://drive.google.com/'},
+    {_row:13,date:dd(-2),category:'Other',other:'Haircut',desc:'',amount:25,paidBy:'Fikri',payment:'Cash'},
+    {_row:14,date:dd(-1),category:'Other',other:'Donation',desc:'Masjid Jumaat',amount:50,paidBy:'Joint',payment:'Online Transfer'}].filter(s=>s.date.startsWith(ym(y,m))),
    Todo:[
     {_row:5,task:'Renew passport',who:'Fikri',due:dd(-1),priority:'High',done:false,notes:'',doneOn:''},
     {_row:6,task:'Fix kitchen sink',who:'Both',due:dd(2),priority:'Normal',done:false,notes:'Call plumber',doneOn:''},

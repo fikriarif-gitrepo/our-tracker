@@ -1,5 +1,8 @@
 # Changelog
 
+## 5.3.0 – 2026-12-12
+- Spending: choosing the "Other" category now asks "What kind of Other?" (e.g. Haircut, Donation). It's required for Other, shown in the transaction list ("Other: Haircut"), and Money ▸ Spending lists what Other was made of under its bar (e.g. "Haircut RM 25 · Donation RM 50"). Older Other entries fall back to their description.
+
 ## 5.2.0 – 2026-12-09
 - Calendar: Malaysian public holidays (red) and school holidays (light yellow) for 2026 and 2027, with the holiday name on the day. Home week strip shows them too.
 - Settings ▸ Holidays: choose which states to follow (default Pulau Pinang & Perlis) and whether to show school holidays. Holiday data lives in `holidays.js` (add next year's dates there).
