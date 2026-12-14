@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.4.1 – 2026-12-14
+- Money ▸ Spending: what "Other" is made of is now a tidy list (one line each, amount on the right) instead of one long sentence.
+- Forms: pressing Enter on the keyboard no longer saves. Description and Notes are now multi-line boxes, so Enter starts a new line; in other boxes Enter just closes the keyboard. Save only with the Add / Save button.
+
 ## 5.4.0 – 2026-12-14
 - Money ▸ Spending: new person tabs under the month – **Both** (as before), each person's name, and **Joint**. Picking a person shows only what they paid: their total (with "% of total for both"), their category bars and their transactions. Bills and car/home upkeep count for whoever paid / did them.
 

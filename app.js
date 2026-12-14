@@ -591,7 +591,7 @@ function vSpend(){
   const byCat={};all.forEach(s=>{const c=s.category||'Other';byCat[c]=(byCat[c]||0)+num(s.amount)});
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]), mx=cats.length?cats[0][1]:1;
   const oth={};all.forEach(s=>{if((s.category||'Other')==='Other'){const k=s.other||s.desc||'Not specified';oth[k]=(oth[k]||0)+num(s.amount)}});
-  const othLine=Object.entries(oth).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${h(k)} ${rm(v)}`).join(' · ');
+  const othList=Object.entries(oth).sort((a,b)=>b[1]-a[1]), othLine=othList.length?`<div class="othsub">${othList.map(([k,v])=>`<div class="oi"><span>${h(k)}</span><b>${rm(v)}</b></div>`).join('')}</div>`:'';
   const by=w=>all.filter(s=>isWho(s,w)).reduce((a,s)=>a+num(s.amount),0);
   const a1=by(n[0]),a2=by(n[1]),a3=by('Joint');
   const groups={};[...list].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b._ts||0)-(a._ts||0)).forEach(s=>(groups[s.date]=groups[s.date]||[]).push(s));
@@ -600,7 +600,7 @@ function vSpend(){
   <div class="card"><div class="stat"><div class="lbl">${who?(who==='Joint'?'Joint spending':h(who)+' spent'):'Total spent'}</div><div class="val">${rm(tot)}</div>${who&&bothTot?`<div class="note" style="margin-top:4px">${Math.round(tot/bothTot*100)}% of ${rm(bothTot)} total for both</div>`:''}${billTot?`<div class="note" style="margin-top:4px">Includes ${rm(billTot)} bills &amp; car/home upkeep · daily spending ${rm(tot-billTot)}</div>`:''}</div>
     ${tot&&!who?`<div class="split"><i class="p1" style="width:${a1/tot*100}%"></i><i class="p2" style="width:${a2/tot*100}%"></i><i class="both" style="width:${a3/tot*100}%"></i></div>
     <div class="legend"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])} <b>${rm(a1)}</b></span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])} <b>${rm(a2)}</b></span><span><i class="sw" style="background:var(--both)"></i>Joint <b>${rm(a3)}</b></span></div>`:''}
-    ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>${c==='Other'&&othLine?`<div class="note othsub">↳ ${othLine}</div>`:''}`).join('')}</div>`:''}
+    ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>${c==='Other'?othLine:''}`).join('')}</div>`:''}
   </div>
   <h2>${S.spCat?`${ic(S.spCat)} ${h(S.spCat)} <button data-act="spcat" data-c="">Show all ✕</button>`:`Transactions <span style="display:flex;gap:14px"><button data-act="bulkspend">+ Add several</button><button data-act="add" data-type="Spending">+ Add</button></span>`}</h2>
   ${Object.keys(groups).length?Object.entries(groups).map(([d,rows])=>`<div class="dategrp">${nice(d)} · ${rm(rows.reduce((a,s)=>a+num(s.amount),0))}</div><div class="list">${rows.map(s=>`
@@ -726,7 +726,7 @@ const FORMS={
  Spending:{title:'🍔 Spending',fields:[
   {k:'amount',l:'Amount',t:'money',req:1},{k:'category',l:'Category',t:'chips',list:'spendCat',def:'Food'},
   {k:'other',l:'What kind of “Other”?',t:'text',ph:'e.g. Haircut, Donation, Parking fine',showIf:'category=Other'},
-  {k:'desc',l:'Description',t:'text',ph:'e.g. Lunch at mamak'},{k:'date',l:'Date',t:'date',req:1,def:()=>D.today},
+  {k:'desc',l:'Description',t:'area',ph:'e.g. Lunch at mamak'},{k:'date',l:'Date',t:'date',req:1,def:()=>D.today},
   {k:'paidBy',l:'Paid by',t:'chips',list:'paidBy',def:()=>ME},{k:'payment',l:'Payment',t:'chips',list:'payment'},
   {k:'receipt',l:'Receipt',t:'file'},
   {k:'tax',l:'Tax relief (LHDN) – leave empty if not claimable',t:'select',list:'taxRelief'},
@@ -734,18 +734,18 @@ const FORMS={
  Todo:{title:'✅ To-do',fields:[
   {k:'task',l:'Task',t:'text',req:1,ph:'e.g. Renew passport, Fix kitchen sink'},
   {k:'who',l:'Who',t:'chips',list:'who',def:()=>ME},{k:'due',l:'Due date (optional)',t:'date'},
-  {k:'priority',l:'Priority',t:'chips',list:'priority',def:'Normal'},{k:'notes',l:'Notes',t:'text'},
+  {k:'priority',l:'Priority',t:'chips',list:'priority',def:'Normal'},{k:'notes',l:'Notes',t:'area'},
   {k:'done',l:'Status',t:'chips',opts:['Open','Done'],edit:1,map:{Open:false,Done:true}}]},
  Meals:{title:'🍽️ Meal',fields:[
   {k:'dish',l:'Dish',t:'text',req:1,ph:'e.g. Nasi ayam, Spaghetti'},
   {k:'meal',l:'Meal',t:'chips',list:'meal',req:1,def:'Dinner'},{k:'date',l:'Date',t:'date',req:1,def:()=>D.today},
   {k:'ingredients',l:'Ingredients (comma separated)',t:'text',ph:'chicken, rice, cucumber, chilli'},
-  {k:'cook',l:'Cook',t:'chips',list:'who'},{k:'notes',l:'Notes',t:'text'}]},
+  {k:'cook',l:'Cook',t:'chips',list:'who'},{k:'notes',l:'Notes',t:'area'}]},
  Planner:{title:'📌 Plan',fields:[
   {k:'title',l:'What',t:'text',req:1,ph:'e.g. Morning shift, Dinner with family'},
   {k:'who',l:'Who',t:'chips',list:'who',req:1,def:()=>ME},{k:'type',l:'Type',t:'chips',list:'plannerType',def:'Plan'},
   {k:'start',l:'Date',t:'date',req:1,def:()=>S.tab==='calendar'?S.selDay:D.today},{k:'end',l:'Until (optional, for multi-day)',t:'date'},
-  {k:'notes',l:'Notes',t:'text'}]},
+  {k:'notes',l:'Notes',t:'area'}]},
  Commitments:{title:'💳 Recurring bill',fields:[
   {k:'item',l:'Name',t:'text',req:1,ph:'e.g. Car loan (Maybank), TNB, Medical card'},{k:'amount',l:'Usual amount',t:'money',req:1},
   {k:'freq',l:'How often',t:'chips',opts:['Monthly','Quarterly','Yearly'],def:'Monthly'},
@@ -753,21 +753,21 @@ const FORMS={
   {k:'category',l:'Category',t:'chips',list:'commitCat'},{k:'dueDay',l:'Due day of month (1–31)',t:'number'},
   {k:'from',l:'First payment month (optional)',t:'month',ph:'yyyy-mm'},
   {k:'end',l:'Last payment month (optional – e.g. when the loan ends)',t:'month',ph:'yyyy-mm'},
-  {k:'paidBy',l:'Usually paid by',t:'chips',list:'paidBy',def:()=>ME},{k:'notes',l:'Notes',t:'text'},
+  {k:'paidBy',l:'Usually paid by',t:'chips',list:'paidBy',def:()=>ME},{k:'notes',l:'Notes',t:'area'},
   {k:'tax',l:'Tax relief (e.g. life / medical insurance) – optional',t:'select',list:'taxRelief'},
   {k:'claimBy',l:'Claim under',t:'chips',list:'names',def:()=>ME,showIf:'tax'}]},
  Groceries:{title:'🛒 Grocery item',fields:[
   {k:'item',l:'Item',t:'text',req:1,ph:'e.g. Rice 10kg'},{k:'category',l:'Category',t:'chips',list:'groceryCat'},
   {k:'stock',l:'How many at home now',t:'number',def:0},{k:'min',l:'Buy again when at or below',t:'number',def:1},
-  {k:'unit',l:'Unit',t:'text',ph:'pack, bottle, kg'},{k:'price',l:'Est. price',t:'money'},{k:'notes',l:'Notes',t:'text'}]},
+  {k:'unit',l:'Unit',t:'text',ph:'pack, bottle, kg'},{k:'price',l:'Est. price',t:'money'},{k:'notes',l:'Notes',t:'area'}]},
  Vehicles:{title:'🚗 Vehicle item',fields:[
   {k:'asset',l:'Vehicle',t:'chips',list:'vehicles',req:1,def:()=>L('vehicles')[0]},{k:'item',l:'What',t:'chips',list:'vehicleItem',req:1,def:'Service'},
   {k:'due',l:'Due date',t:'date',req:1},{k:'est',l:'Estimated cost',t:'money'},{k:'extra',l:'Service at (km, optional)',t:'number'},
-  {k:'actual',l:'Actual cost',t:'money',edit:1},{k:'status',l:'Status',t:'chips',list:'status',edit:1},{k:'notes',l:'Notes',t:'text'},{k:'receipt',l:'Receipt',t:'file'}]},
+  {k:'actual',l:'Actual cost',t:'money',edit:1},{k:'status',l:'Status',t:'chips',list:'status',edit:1},{k:'notes',l:'Notes',t:'area'},{k:'receipt',l:'Receipt',t:'file'}]},
  Home:{title:'🏠 Home / kitchen item',fields:[
   {k:'asset',l:'Item',t:'chips',list:'homeItem',req:1,def:()=>L('homeItem')[0]},{k:'item',l:'Task',t:'chips',opts:['Replace','Service','Refill','Other'],def:'Replace'},
   {k:'due',l:'Due date',t:'date',req:1},{k:'est',l:'Estimated cost',t:'money'},{k:'extra',l:'Repeat every (months)',t:'number'},
-  {k:'actual',l:'Actual cost',t:'money',edit:1},{k:'status',l:'Status',t:'chips',list:'status',edit:1},{k:'notes',l:'Notes',t:'text'},{k:'receipt',l:'Receipt',t:'file'}]}
+  {k:'actual',l:'Actual cost',t:'money',edit:1},{k:'status',l:'Status',t:'chips',list:'status',edit:1},{k:'notes',l:'Notes',t:'area'},{k:'receipt',l:'Receipt',t:'file'}]}
 };
 let FORM=null;
 let sheetHist=false;   // a history entry exists for the open pop-up, so the phone's Back closes it
@@ -809,14 +809,16 @@ function openForm(type,row,preset){
       return wrap(`<select id="fk_${f.k}" onchange="formShow()"><option value="">— None —</option>${inner}</select>`)}
     if(f.t==='file') return wrap(`<div id="att_${f.k}">${attachHtml(f.k)}</div><input type="file" id="file_${f.k}" accept="image/*,application/pdf" style="display:none" onchange="pickFile('${f.k}',this)">`);
     if(f.t==='money')return wrap(`<div class="money"><span>RM</span><input type="number" step="0.01" inputmode="decimal" id="fk_${f.k}" value="${h(v)}" placeholder="0.00"></div>`);
-    return wrap(`<input type="${f.t}" ${f.t==='number'?'inputmode="numeric"':''} id="fk_${f.k}" value="${h(v)}" placeholder="${h(f.ph||'')}">`);
+    if(f.t==='area')return wrap(`<textarea class="grow" rows="1" id="fk_${f.k}" placeholder="${h(f.ph||'')}" oninput="growTA(this)">${h(v)}</textarea>`);
+    return wrap(`<input type="${f.t}" enterkeyhint="done" ${f.t==='number'?'inputmode="numeric"':''} id="fk_${f.k}" value="${h(v)}" placeholder="${h(f.ph||'')}">`);
   }).join('');
   openSheet(`<h3>${rec?'Edit':'Add'} ${cfg.title}</h3><form id="frm" onsubmit="return false">${body}
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn" data-act="save">${rec?'Save changes':'Add'}</button></div>
     ${rec?'<div class="actions"><button type="button" class="btn danger" data-act="del">🗑 Delete</button></div>':''}</form>`);
-  formShow();
+  formShow(); document.querySelectorAll('#sheetin textarea.grow').forEach(growTA);
   const firstInput=$('#sheetin input[type=text],#sheetin input[type=number]'); if(firstInput&&!rec&&!('ontouchstart' in window)) setTimeout(()=>firstInput.focus(),260);
 }
+function growTA(t){t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,240)+'px'}
 function showOk(expr,get){const m=String(expr).match(/^(\w+)(!=|=)(.*)$/);if(!m)return !!get(expr);const v=get(m[1]);return m[2]==='='?v===m[3]:(!!v&&v!==m[3])}
 function formShow(){
   const get=k=>{const src=document.getElementById('fk_'+k);return src?src.value:(FORM&&FORM.vals[k])};
@@ -1252,7 +1254,7 @@ const ACT={
   export:()=>{toast('Preparing Excel file…');exportExcel().catch(e=>toast('⚠️ '+e.message))}
 };
 document.addEventListener('click',e=>{if(e.target.closest('a[href]'))return;const el=e.target.closest('[data-act]');if(!el)return;const a=ACT[el.dataset.act];if(a){e.preventDefault();a(el.dataset,el,e)}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheetOpen)closeSheet();if(e.key==='Enter'&&FORM&&!FORM.kind&&e.target.tagName==='INPUT'){e.preventDefault();saveForm()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheetOpen)closeSheet();if(e.key==='Enter'&&sheetOpen&&e.target.tagName==='INPUT'&&e.target.type!=='file'){e.preventDefault();e.target.blur()}});   // Enter never saves – only the Add/Save button does; in a one-line box it just closes the keyboard
 let _tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(_tt);_tt=setTimeout(()=>t.classList.remove('on'),2200)}
 
 /* ===================================================================== demo backend (only used outside Google) */
