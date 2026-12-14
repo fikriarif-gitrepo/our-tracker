@@ -30,7 +30,7 @@ const ic=(k,d='🧾')=>ICON[k]||d;
 let D=null, ME=store.get('me')||'', sheetOpen=false, busy=0, lastSync=0, syncErr=false;
 const now0=new Date();
 const S={tab:(['groceries','lists'].includes(store.get('tab'))?'todo':store.get('tab'))||'home',homeDay:'',barDay:'',attAll:false,moneySeg:'bills',billM:now0.getMonth(),
-  sp:{y:now0.getFullYear(),m:now0.getMonth()},spCat:'',cal:{y:now0.getFullYear(),m:now0.getMonth()},
+  sp:{y:now0.getFullYear(),m:now0.getMonth()},spCat:'',spWho:'',cal:{y:now0.getFullYear(),m:now0.getMonth()},
   selDay:'',who:'all',grocSeg:'buy',grocQ:'',listSeg:store.get('listSeg')||'groc',todoF:'open',weekOff:0,taxY:now0.getFullYear()};
 const names=()=>D?D.settings.names:['Me','Partner'];
 const L=k=>(D&&D.settings.lists[k])||[];
@@ -581,19 +581,24 @@ function openPay(b,y,m){
    ${p?'<div class="actions"><button class="btn danger" data-act="unpay">↩︎ Mark as not paid</button></div>':''}`);
 }
 function vSpend(){
-  const {y,m}=S.sp, all=spendAll(y,m), n=names();
+  const {y,m}=S.sp, both=spendAll(y,m), n=names();
+  const isWho=(s,w)=>w==='Joint'?(s.paidBy!==n[0]&&s.paidBy!==n[1]):s.paidBy===w;
+  const who=[n[0],n[1],'Joint'].includes(S.spWho)?S.spWho:'';
+  const all=who?both.filter(s=>isWho(s,who)):both, bothTot=both.reduce((a,s)=>a+num(s.amount),0);
   const list=S.spCat?all.filter(s=>(s.category||'Other')===S.spCat):all;
   const tot=all.reduce((a,s)=>a+num(s.amount),0), billTot=all.filter(s=>s._src).reduce((a,s)=>a+num(s.amount),0);
+  const whoTabs=`<div class="scroller">${[['','👫 Both'],[n[0],n[0]],[n[1],n[1]],['Joint','Joint']].map(([v,l])=>`<button class="pill ${v===who?'on ':''}${v?whoCls(v):''}" data-act="spwho" data-v="${h(v)}">${h(l)}</button>`).join('')}</div>`;
   const byCat={};all.forEach(s=>{const c=s.category||'Other';byCat[c]=(byCat[c]||0)+num(s.amount)});
   const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]), mx=cats.length?cats[0][1]:1;
   const oth={};all.forEach(s=>{if((s.category||'Other')==='Other'){const k=s.other||s.desc||'Not specified';oth[k]=(oth[k]||0)+num(s.amount)}});
   const othLine=Object.entries(oth).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${h(k)} ${rm(v)}`).join(' · ');
-  const by=w=>all.filter(s=>w==='Joint'?(s.paidBy!==n[0]&&s.paidBy!==n[1]):s.paidBy===w).reduce((a,s)=>a+num(s.amount),0);
+  const by=w=>all.filter(s=>isWho(s,w)).reduce((a,s)=>a+num(s.amount),0);
   const a1=by(n[0]),a2=by(n[1]),a3=by('Joint');
   const groups={};[...list].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b._ts||0)-(a._ts||0)).forEach(s=>(groups[s.date]=groups[s.date]||[]).push(s));
   return `<div class="monthnav"><button class="nav" data-act="spm" data-d="-1">‹</button><b>${MONTHS_L[m]} ${y}</b><button class="nav" data-act="spm" data-d="1">›</button></div>
-  <div class="card"><div class="stat"><div class="lbl">Total spent</div><div class="val">${rm(tot)}</div>${billTot?`<div class="note" style="margin-top:4px">Includes ${rm(billTot)} bills &amp; car/home upkeep · daily spending ${rm(tot-billTot)}</div>`:''}</div>
-    ${tot?`<div class="split"><i class="p1" style="width:${a1/tot*100}%"></i><i class="p2" style="width:${a2/tot*100}%"></i><i class="both" style="width:${a3/tot*100}%"></i></div>
+  ${whoTabs}
+  <div class="card"><div class="stat"><div class="lbl">${who?(who==='Joint'?'Joint spending':h(who)+' spent'):'Total spent'}</div><div class="val">${rm(tot)}</div>${who&&bothTot?`<div class="note" style="margin-top:4px">${Math.round(tot/bothTot*100)}% of ${rm(bothTot)} total for both</div>`:''}${billTot?`<div class="note" style="margin-top:4px">Includes ${rm(billTot)} bills &amp; car/home upkeep · daily spending ${rm(tot-billTot)}</div>`:''}</div>
+    ${tot&&!who?`<div class="split"><i class="p1" style="width:${a1/tot*100}%"></i><i class="p2" style="width:${a2/tot*100}%"></i><i class="both" style="width:${a3/tot*100}%"></i></div>
     <div class="legend"><span><i class="sw" style="background:var(--p1)"></i>${h(n[0])} <b>${rm(a1)}</b></span><span><i class="sw" style="background:var(--p2)"></i>${h(n[1])} <b>${rm(a2)}</b></span><span><i class="sw" style="background:var(--both)"></i>Joint <b>${rm(a3)}</b></span></div>`:''}
     ${cats.length?`<div style="margin-top:12px">${cats.map(([c,v])=>`<div class="catbar ${S.spCat&&S.spCat!==c?'dim':''}" data-act="spcat" data-c="${h(c)}"><span class="nm">${ic(c)} ${h(c)}</span><span class="b"><i style="width:${v/mx*100}%"></i></span><span class="v">${rm(v)}</span></div>${c==='Other'&&othLine?`<div class="note othsub">↳ ${othLine}</div>`:''}`).join('')}</div>`:''}
   </div>
@@ -601,7 +606,7 @@ function vSpend(){
   ${Object.keys(groups).length?Object.entries(groups).map(([d,rows])=>`<div class="dategrp">${nice(d)} · ${rm(rows.reduce((a,s)=>a+num(s.amount),0))}</div><div class="list">${rows.map(s=>`
     <div class="row" ${s._src==='bill'?`data-act="bill" data-row="${s._row}" data-m="${s._m}" data-y="${s._y}"`:s._src==='due'?`data-act="edit" data-type="${s._type}" data-row="${s._row}"`:`data-act="edit" data-type="Spending" data-row="${s._row}"`} style="cursor:pointer"><div class="emo">${ic(s.category)}</div><div class="main"><div class="t">${h(s.desc||s.other||s.category||'Spending')}</div>
     <div class="m">${s._src?`<span class="chip src">${s._src==='bill'?'💳 Bill paid':'🔧 Upkeep done'}</span> `:''}${h(s.category||'')}${s.category==='Other'&&s.other?': '+h(s.other):''}${s.payment?' · '+h(s.payment):''}${s.tax?' · <span class="chip ok">🧾 Tax</span>':''}${rcLink(s.receipt)}</div></div><div style="text-align:right"><div class="amt">${rm(s.amount)}</div>${s.paidBy?`<span class="chip ${whoCls(s.paidBy)}">${h(s.paidBy)}</span>`:''}</div></div>`).join('')}</div>`).join('')
-  :'<div class="card empty"><span>🧾</span>No spending recorded this month.</div>'}`;
+  :`<div class="card empty"><span>🧾</span>No spending recorded${who?' for '+h(who):''} this month.</div>`}`;
 }
 
 function vGroceries(){
@@ -1153,6 +1158,7 @@ const ACT={
   mseg:d=>{S.moneySeg=d.s;render()},
   spm:d=>{let m=S.sp.m+ +d.d,y=S.sp.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.sp={y,m};render()},
   spcat:d=>{S.spCat=S.spCat===d.c?'':d.c;render()},
+  spwho:d=>{S.spWho=d.v||'';S.spCat='';render()},
   cal:d=>{let m=S.cal.m+ +d.d,y=S.cal.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.cal={y,m};render()},
   caltoday:()=>{const t=parse(D.today);S.cal={y:t.getFullYear(),m:t.getMonth()};S.selDay=D.today;render()},
   day:d=>{S.selDay=d.d;const t=parse(d.d);if(t.getMonth()!==S.cal.m)S.cal={y:t.getFullYear(),m:t.getMonth()};render()},

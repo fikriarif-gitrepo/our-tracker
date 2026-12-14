@@ -78,7 +78,7 @@ h2 button{font-size:12px;text-transform:none;letter-spacing:0;color:var(--navy2)
 .pill{padding:7px 13px;border-radius:99px;background:var(--card);font-weight:650;font-size:13px;box-shadow:var(--shadow);white-space:nowrap;position:relative}
 .pill.on{background:var(--navy);color:#fff}
 .pill .badge{position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
-.pill.p1.on{background:var(--p1)}.pill.p2.on{background:var(--p2)}
+.pill.p1.on{background:var(--p1)}.pill.p2.on{background:var(--p2)}.pill.both.on{background:var(--both)}
 
 .monthnav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
 .monthnav b{font-size:18px;letter-spacing:-.3px}

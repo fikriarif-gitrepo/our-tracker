@@ -1,5 +1,8 @@
 # Changelog
 
+## 5.4.0 – 2026-12-14
+- Money ▸ Spending: new person tabs under the month – **Both** (as before), each person's name, and **Joint**. Picking a person shows only what they paid: their total (with "% of total for both"), their category bars and their transactions. Bills and car/home upkeep count for whoever paid / did them.
+
 ## 5.3.0 – 2026-12-12
 - Spending: choosing the "Other" category now asks "What kind of Other?" (e.g. Haircut, Donation). It's required for Other, shown in the transaction list ("Other: Haircut"), and Money ▸ Spending lists what Other was made of under its bar (e.g. "Haircut RM 25 · Donation RM 50"). Older Other entries fall back to their description.
 
